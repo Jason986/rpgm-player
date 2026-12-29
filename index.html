@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RPGM Player</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RPGM Player">
+<meta name="theme-color" content="#101218">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main>
+  <header class="top"><h1>RPGM Player</h1><button id="add" class="act main" type="button">Add game</button></header>
+  <section id="tip" class="win" hidden>
+    <h2>Put this on your Home Screen first</h2>
+    <p>Games you add in a Safari tab don’t carry over to the Home Screen app, and Safari may clear them after a week.</p>
+    <ol><li>Tap the Share button in Safari.</li><li>Choose Add to Home Screen.</li><li>Open RPGM Player from there and add your games.</li></ol>
+    <button id="tip-ok" class="act" type="button">Continue in Safari anyway</button>
+  </section>
+  <section id="job" class="win" hidden aria-live="polite"><h2 id="job-title">Adding game</h2><p id="job-text">Starting</p><div class="gauge"><i id="job-bar"></i></div><p class="fine">Keep this screen open until it finishes.</p></section>
+  <section id="empty" class="win" hidden>
+    <h2>No games yet</h2>
+    <p>Download a game as a .zip, .7z or .rar, then add it here. The app works out which RPG Maker it was made with.</p>
+  </section>
+  <ul id="games" aria-label="Your games"></ul>
+  <p id="space" class="fine"></p>
+</main>
+<input id="pick-file" type="file" hidden>
+<input id="pick-dir" type="file" webkitdirectory multiple hidden>
+<div id="toast" role="status"></div>
+<script src="js/db.js"></script><script src="js/zip.js"></script><script src="js/detect.js"></script>
+<script src="vendor/lz-string.min.js"></script><script src="vendor/pako.umd.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
