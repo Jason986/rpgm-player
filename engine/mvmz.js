@@ -180,11 +180,40 @@
     },
     managers() {
       hookForage();
-      if (window.SceneManager) { const run = SceneManager.run; SceneManager.run = function () { installCheats(); return run.apply(this, arguments); }; }
+      if (window.SceneManager) { const run = SceneManager.run; SceneManager.run = function () { installCheats(); androidParts(); return run.apply(this, arguments); }; }
     }
   };
 
-  const leave = () => location.replace(home);
+  // Some MZ games take any phone for their own Android app and expect its ExternalStorage,
+  // which keeps saves in a folder the player picks. Answer the way that app does with no folder
+  // picked, and the game uses its normal saves, which are the ones we keep and can edit.
+  function androidParts() {
+    const M = window.AuraMZ && AuraMZ.Mobile;
+    if (!M || !M.callbacks || window.ExternalStorage) return;
+    // That app also tells the game when it is about to close, which is when seen messages are saved.
+    closing = () => { try { return Promise.resolve(M.onDestroyActivity && M.onDestroyActivity()); } catch (e) { return Promise.resolve(); } };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) closing(); });
+    const answer = v => id => { setTimeout(() => { if (M.callbacks[id]) M.callbacks[id](v); }, 0); }, nothing = answer(null);
+    window.ExternalStorage = {
+      existsFile: answer('false'), readFile: nothing, listFiles: answer('[]'), writeFile: nothing, removeFile: nothing, removeExternalStorageDirectory: nothing,
+      selectExternalStorageDirectory(id) {
+        // The game switches the option on and covers the screen before asking, so undo both.
+        ConfigManager.toggleSaveDirectory = false;
+        Graphics.endLoading();
+        const w = SceneManager._scene && SceneManager._scene._optionsWindow;
+        if (w && w.refresh) w.refresh();
+        say('Saves already stay on your phone. Back them up in the library, under Options');
+        nothing(id);
+      }
+    };
+  }
+
+  let closing = null, left = false;
+  const leave = () => {
+    if (left) return; left = true;
+    if (!closing) return location.replace(home);
+    closing(); setTimeout(() => location.replace(home), 350);
+  };
   const need = u => [u.el('p', { textContent: 'Start a new game or load a save first, then open this again.' })];
   const named = (list, fallback) => (list || []).map((n, id) => ({ id, name: typeof n === 'string' ? n : n && n.name || '' })).filter(i => i.id && (i.name || fallback)).map(i => ({ id: i.id, name: i.name || fallback + ' ' + i.id }));
   const say = m => pad.toast(m, [], 1800);
