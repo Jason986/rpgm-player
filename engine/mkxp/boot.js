@@ -21,8 +21,8 @@
   };
   const worker = new Worker('pack-worker.js');
   const pull = final => worker.postMessage({ cmd: 'pull', id, final });
-  const leave = () => { const go = () => location.replace(home); if (!emu) return go(); show('Saving'); leaving = go; pull(true); setTimeout(go, 2500); };
   let leaving = null;
+  const leave = () => { if (leaving) return; const go = () => location.replace(home); if (!emu) return go(); show('Saving'); leaving = go; pull(true); setTimeout(go, 2500); };
 
   const pad = RPOverlay.create({
     home, press, onExit: leave, onGesture: () => contexts.forEach(c => { if (c.state !== 'running') c.resume().catch(() => {}); }),
@@ -41,9 +41,13 @@
   if (!window.crossOriginIsolated) {
     // The first visit after installing can arrive before our service worker does.
     if (!sessionStorage.rpIso) { sessionStorage.rpIso = 1; return location.reload(); }
-    return fail('This browser can\u2019t run XP, VX or VX Ace games. It needs iOS 16.4 or newer.');
+    return fail('This browser can\u2019t run XP, VX or VX Ace games. It needs iOS 17 or newer.');
   }
   delete sessionStorage.rpIso;
+  if (!navigator.storage || !navigator.storage.getDirectory) return fail('XP, VX and VX Ace games can\u2019t run in private browsing. Open the app normally and try again.');
+
+  // The engine draws from a background thread, which Safari has allowed since iOS 17.
+  if (!window.OffscreenCanvas || !new OffscreenCanvas(1, 1).getContext('webgl2')) return fail('XP, VX and VX Ace games need iOS 17 or newer. MV, MZ and 2000/2003 games will still work.');
 
   let ready, failed;
   const prepared = new Promise((ok, no) => { ready = ok; failed = no; });
@@ -71,7 +75,7 @@
 
   try {
     const info = await prepared;
-    show('Loading the engine');
+    show(await caches.match('mkxp-z_libretro.wasm') ? 'Loading the engine' : 'Downloading the engine (44 MB, first time only)');
     // A quick new thread can say "I'm ready" before its creator has set up the flag it uses, which
     // then gets wiped, and the game stays black forever (about one start in four). Hold threads back a moment.
     const js = new Blob([(await (await fetch('mkxp-z_libretro.js')).text())
@@ -91,6 +95,7 @@
         },
         preRun: [m => { m.ENV.OPFS_MOUNT = MOUNT; }],
         print: said, printErr: said,
+        onExit: () => leave(), quit: () => leave(),   // the player chose Quit inside the game
         onRuntimeInitialized: () => awake()   // its worker threads are up; starting sooner hangs it
       },
       retroarchConfig: Object.assign(off, {
@@ -99,7 +104,7 @@
         input_player1_a: 'enter', input_player1_b: 'escape', input_player1_x: 'shift', input_player1_y: 'a', input_player1_l3: 's', input_player1_r3: 'd',
         input_player1_l: 'q', input_player1_r: 'w', input_player1_l2: 'ctrl', input_player1_r2: 'nul', input_player1_start: 'alt', input_player1_select: 'nul',
         input_player1_up: 'up', input_player1_down: 'down', input_player1_left: 'left', input_player1_right: 'right',
-        log_verbosity: true, libretro_log_level: debug ? 0 : 2, frontend_log_level: debug ? 0 : 2, video_smooth: true, video_font_enable: true, fastforward_ratio: 4, rewind_enable: false, run_ahead_enabled: false, menu_enable_widgets: false, audio_latency: 96
+        log_verbosity: true, libretro_log_level: debug ? 0 : 2, frontend_log_level: debug ? 0 : 2, video_smooth: true, video_font_enable: true, fastforward_ratio: 4, rewind_enable: false, run_ahead_enabled: false, menu_enable_widgets: false, load_dummy_on_core_shutdown: false, quit_press_twice: false, audio_latency: 96
       }),
       retroarchCoreConfig: {
         'mkxp-z_saveStateSize': '100',
@@ -108,7 +113,7 @@
       }
     });
     const M = e.getEmscripten().Module;
-    M.arguments = [...(M.arguments || []), `${MOUNT}/games/${id}.mkxpz`];
+    M.arguments = [...(M.arguments || []), `${MOUNT}/games/${info.file}`];
     await threads;
     show(info.wants && !info.kit ? 'This game needs the shared RPG Maker files (RTP). You can try without them, but it may stop with a \u201cfile not found\u201d message.' : '');
     status.hidden = !status.textContent;

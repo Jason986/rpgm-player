@@ -123,7 +123,22 @@
     const host = el('div', { id: 'rp-overlay' }), root = host.attachShadow({ mode: 'open' });
     const wrap = el('div'), press = cfg.press || sendKey, held = new Set();
     const map = Object.assign({ a: 'ok', b: 'cancel', x: 'shift', l: 'pageup', r: 'pagedown' }, cfg.map);
-    const setKey = (k, on) => { if (on === held.has(k)) return; on ? held.add(k) : held.delete(k); press(k, on); };
+    // Games only look at which keys are down once per frame, so a quick tap in a slow scene could
+    // start and end unseen. Every press and release is kept until the game has had a look at it.
+    const lanes = {};
+    const seen = l => { const ms = performance.now() - l.at; return ms > 1200 || (cfg.frames ? ms > 30 && cfg.frames() > l.frame : ms > 80); };
+    const run = (k, l) => {
+      while (l.next.length && !l.timer) {
+        if (!seen(l)) { l.timer = setTimeout(() => { l.timer = 0; run(k, l); }, 10); return; }
+        press(k, l.next.shift()); l.at = performance.now(); l.frame = cfg.frames ? cfg.frames() : 0;
+      }
+    };
+    const setKey = (k, on) => {
+      if (on === held.has(k)) return;
+      on ? held.add(k) : held.delete(k);
+      const l = lanes[k] || (lanes[k] = { next: [], at: -1e4, frame: -1, timer: 0 });
+      l.next.push(on); run(k, l);
+    };
 
     const dpad = el('div', { className: 'dpad', 'aria-hidden': 'true' }, ...[0, 90, 180, 270].map(a => { const i = el('i'); i.style.setProperty('--a', a + 'deg'); return i; }));
     const steer = e => {
@@ -164,7 +179,7 @@
       ui.row('Visibility %', null, ui.number(() => pref.fade, v => { pref.fade = Math.max(10, Math.min(100, v)); apply(); }, 10, 'visibility')),
       el('h3', { textContent: 'Press a keyboard key' }), el('p', { textContent: 'For games with extra hotkeys. The panel closes and the key is pressed once.' }),
       el('div', { className: 'keys' }, ...['ctrl', 'alt', 'tab', 'space', 'del', ...'abcdefghijklmnopqrstuvwxyz0123456789', ...Array.from({ length: 12 }, (_, i) => 'f' + (i + 1))].map(k =>
-        el('button', { type: 'button', textContent: k.length > 1 ? k[0].toUpperCase() + k.slice(1) : k.toUpperCase(), on: { click() { toggle(false); press(k, true); setTimeout(() => press(k, false), 90); } } })))
+        el('button', { type: 'button', textContent: k.length > 1 ? k[0].toUpperCase() + k.slice(1) : k.toUpperCase(), on: { click() { toggle(false); setKey(k, true); setKey(k, false); } } })))
     ] };
     const allTabs = () => [...(typeof cfg.tabs === 'function' ? cfg.tabs(ui) : cfg.tabs || []), padTab];
     function draw() {

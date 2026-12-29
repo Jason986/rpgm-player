@@ -63,7 +63,11 @@
     const raw = blob.slice(at, at + entry.csize);
     if (entry.method === 0) return raw.arrayBuffer();
     if (entry.method !== 8) throw new Error('Unsupported zip compression in ' + entry.path);
-    return new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    let unzip;
+    try { unzip = new DecompressionStream('deflate-raw'); } catch (e) { throw new Error('this needs iOS 16.4 or newer. You can update in Settings, General, Software Update.'); }
+    const out = await new Response(raw.stream().pipeThrough(unzip)).arrayBuffer().catch(() => null);
+    if (!out || out.byteLength !== entry.size) throw new Error('Part of this zip is damaged. Try downloading it again.');
+    return out;
   }
 
   const TABLE = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });

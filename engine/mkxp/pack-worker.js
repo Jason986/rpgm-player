@@ -6,7 +6,7 @@
 importScripts('../../js/db.js', '../../js/zip.js');
 
 const SAVES = id => `saves/mkxp-z/Saves/${id}-`;            // the engine adds the dash
-const SCRIPTS = 'system/mkxp-z/Scripts/Preload', RTP = 'system/mkxp-z/RTP';
+const SCRIPTS = 'system/mkxp-z/Scripts/Preload', RTP = 'system/mkxp-z/RTP', FONTS = 'system/mkxp-z/Fonts';
 const say = m => postMessage(m);
 
 async function folder(path) {
@@ -47,11 +47,19 @@ function kitOf(list) {
 // Editable text and data stays in the database. Pictures and sound only live in the pack.
 const STAYS = /\.(rxdata|rvdata2?|ini|txt|json|csv|rb|xml)$/i;
 
-async function pack(id, to, extra) {
-  const list = await RPDB.get('lists', id), stamp = await RPDB.get('kv', 'pack:' + id), size = await sizeOf(to);
-  if (stamp && stamp.v === 1 && stamp.size === size) return;
-  const total = list.reduce((n, f) => n + f[1], 0) || 1;
-  const [d, name] = await place(to), h = await (await d.getFileHandle(name, { create: true })).createSyncAccessHandle();
+// Packs a game (or shared files) and returns the file name. When only our own settings changed,
+// for example after an app update, the pictures and sound are copied over from the previous pack.
+async function pack(id, where, fixedName, extra) {
+  const list = await RPDB.get('lists', id), stamp = await RPDB.get('kv', 'pack:' + id);
+  const sig = extra.reduce((n, e) => (n * 31 + RPZip.crc32(e[1])) >>> 0, 7).toString(36), name = fixedName || `${id}.${sig}.mkxpz`;
+  const whole = stamp && await sizeOf(`${where}/${stamp.name}`) === stamp.size;
+  if (whole && stamp.sig === sig) return name;
+  const d = await folder(where), before = new Map();
+  let oldFile = null;
+  if (whole && stamp.name !== name) { oldFile = await (await d.getFileHandle(stamp.name)).getFile(); for (const z of await RPZip.list(oldFile)) before.set(RPDB.key(z.path), z); }
+  const get = async p => { const f = await RPDB.original(id, p); if (f) return f.d; const z = before.get(RPDB.key(p)); return z ? RPZip.read(oldFile, z) : null; };
+
+  const total = list.reduce((n, f) => n + f[1], 0) || 1, h = await (await d.getFileHandle(name, { create: true })).createSyncAccessHandle();
   let at = 0, done = 0, shown = 0;
   try {
     h.truncate(0);
@@ -62,18 +70,34 @@ async function pack(id, to, extra) {
     const skip = new Set(extra.map(e => e[0].toLowerCase()));
     const files = list.filter(f => !skip.has(f[0].toLowerCase())), ahead = [];
     for (let i = 0; i < files.length; i++) {
-      while (ahead.length < 6 && i + ahead.length < files.length) ahead.push(RPDB.original(id, files[i + ahead.length][0]));
+      while (ahead.length < 6 && i + ahead.length < files.length) ahead.push(get(files[i + ahead.length][0]));
       const f = await ahead.shift();
-      if (!f) throw new Error('A file is missing from this game: ' + files[i][0]);
-      await zip.add(files[i][0], new Uint8Array(f.d));
+      if (!f) throw new Error('Part of this game is missing. In the library, open Options, choose \u201cUpdate this game\u201d and import it again.');
+      await zip.add(files[i][0], new Uint8Array(f));
       done += files[i][1];
       if (done - shown > total / 100) { shown = done; say({ type: 'progress', value: done / total }); }
     }
     await zip.end(); h.flush();
   } catch (e) { h.close(); await d.removeEntry(name).catch(() => {}); throw /quota/i.test(e.name + e.message) ? new Error('Your phone is out of storage space.') : e; }
   h.close();
-  await RPDB.put('kv', { v: 1, size: at }, 'pack:' + id);
+  await RPDB.put('kv', { name, sig, size: at }, 'pack:' + id);
+  if (oldFile) await d.removeEntry(stamp.name).catch(() => {});
   await RPDB.dropFiles(id, list.map(f => f[0]).filter(p => !STAYS.test(p)));
+  return name;
+}
+
+// The engine's own fallback font has no Japanese, Chinese or Korean. We add one that does, and
+// use it for the Windows fonts these games ask for unless the game brings its own.
+const FONT = 'WenQuanYi Micro Hei', FONT_FILE = 'wqymicrohei.ttf';
+function fontSubs(game, list, ini, wants) {
+  const own = list.map(f => f[0].toLowerCase()).filter(p => p.startsWith('fonts/')).join(' ');
+  const names = ['ms pgothic', 'ms gothic', 'ms ui gothic', 'ms pmincho', 'ms mincho', '\uff2d\uff33 \uff30\u30b4\u30b7\u30c3\u30af', '\uff2d\uff33 \u30b4\u30b7\u30c3\u30af', '\uff2d\uff33 \uff30\u660e\u671d', '\uff2d\uff33 \u660e\u671d',
+    'meiryo', 'meiryo ui', '\u30e1\u30a4\u30ea\u30aa', 'yu gothic', 'simhei', 'simsun', 'nsimsun', 'kaiti', 'kaiti_gb2312', 'fangsong', 'microsoft yahei', '\u9ed1\u4f53', '\u5b8b\u4f53', '\u65b0\u5b8b\u4f53', '\u6977\u4f53', '\u5fae\u8f6f\u96c5\u9ed1', 'pmingliu', 'mingliu', 'microsoft jhenghei', 'gulim', 'dotum', 'malgun gothic'];
+  if (!/vl.?p?gothic/.test(own) && !(wants && game.engine === 'ace')) names.push('vl gothic', 'vl pgothic');
+  if (!/ume/.test(own) && !(wants && game.engine === 'vx')) names.push('umeplus gothic', 'umeplus p gothic');
+  // Games made with the Japanese version, or titled in another script, also mean a CJK font when they say Arial.
+  if (/^\s*library\s*=.*rgss\d+j/im.test(ini) || /[^\x00-\x7f]{2}/.test(game.title)) names.push('arial');
+  return names.map(n => `${n}>${FONT}`);
 }
 
 // mkxp.json allows comments, which JSON.parse does not.
@@ -94,23 +118,25 @@ async function prepare(id) {
   const wants = [...ini.matchAll(/^[ \t]*RTP\d?[ \t]*=[ \t]*([^\r\n]*?)[ \t]*$/gim)].map(m => m[1]).filter(Boolean);
   let kit = null;
   if (wants.length) for (const g of await RPDB.games()) if (g.engine === 'rtp' && kitOf(await RPDB.get('lists', g.id) || []) === game.engine) kit = g;
-  if (kit) { say({ type: 'step', text: 'Preparing shared graphics and sound (first time only)' }); await RPDB.put('kv', KIT[game.engine], 'kit:' + kit.id); await pack(kit.id, `${RTP}/${KIT[game.engine]}.mkxpz`, []); }
+  if (kit) { say({ type: 'step', text: 'Preparing shared graphics and sound (first time only)' }); await pack(kit.id, RTP, KIT[game.engine] + '.mkxpz', []); }
 
   const theirs = top.find(p => /^mkxp\.json$/i.test(p)), old = theirs ? loose(new TextDecoder().decode((await RPDB.file(id, theirs)).d)) : null;
   const conf = Object.assign({ syntaxTransform: old ? 0 : 2 }, old, { windowTitle: id, execName: 'Game', rgssVersion: { xp: 1, vx: 2, ace: 3 }[game.engine] });
+  conf.fontSub = [...(Array.isArray(conf.fontSub) ? conf.fontSub : []), ...fontSubs(game, list, ini, wants.length)];
   const body = ini.replace(/^[ \t]*(RTP\d?|Title)[ \t]*=[^\r\n]*(\r?\n|$)/gim, '');
   const scripts = /^\s*scripts\s*=/im.test(ini) ? '' : `Scripts=Data\\Scripts.${EXT[game.engine]}\r\n`;
   // Always ask for the pack by its usual name. Without it the engine says what is missing.
   const head = `[Game]\r\nTitle=${id}\r\n${scripts}${wants.length ? `RTP=${KIT[game.engine]}\r\n` : ''}`;
   const newIni = /^\s*\[game\]/im.test(body) ? body.replace(/^\s*\[game\][^\r\n]*(\r?\n|$)/im, head) : head + body;
   say({ type: 'step', text: 'Preparing the game (first time only)' });
-  await pack(id, `games/${id}.mkxpz`, [['Game.ini', bytes(newIni)], ['mkxp.json', new TextEncoder().encode(JSON.stringify(conf))]]);
+  const file = await pack(id, 'games', null, [['Game.ini', bytes(newIni)], ['mkxp.json', new TextEncoder().encode(JSON.stringify(conf))]]);
 
   say({ type: 'step', text: 'Loading' });
   await writeFile(`${SCRIPTS}/rp_cheats.rb`, new Uint8Array(await (await fetch('cheats.rb')).arrayBuffer()));
+  if (await sizeOf(`${FONTS}/${FONT_FILE}`) < 1e6) await writeFile(`${FONTS}/${FONT_FILE}`, new Uint8Array(await (await fetch(FONT_FILE)).arrayBuffer()));
   await folder('states'); await folder(RTP);
   await saves(id, true);
-  return { wants: wants.length ? KIT[game.engine] : null, kit: !!kit };
+  return { file, wants: wants.length ? KIT[game.engine] : null, kit: !!kit };
 }
 
 // Whichever copy of a save is newer wins. Edited data files travel through the same folder.

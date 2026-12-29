@@ -1,12 +1,13 @@
 // Two jobs: keep the app working offline, and act as the "disc drive":
 // anything under play/<game id>/ is answered from the phone's storage.
 importScripts('js/db.js');
-const VERSION = 'v1';
-const SHELL = 'shell-' + VERSION, ENGINES = 'engines-1';
+const VERSION = 'v2';   // raise this with every change you publish, or phones keep the old files
+const SHELL = 'shell-' + VERSION, ENGINES = 'engines-1';   // raise the number when an engine file itself is replaced
 const BASE = new URL('./', self.location).pathname;
 const SHELL_FILES = [
   './', 'index.html', 'css/app.css', 'js/db.js', 'js/zip.js', 'js/detect.js', 'js/rgssad.js', 'js/codec.js', 'js/editor.js', 'js/ui.js', 'js/app.js', 'vendor/lcf.mjs', 'vendor/dotgothic16-latin-400-normal.woff2',
-  'js/import-worker.js', 'engine/overlay.js', 'engine/mvmz.js', 'engine/stage.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png',
+  'js/import-worker.js', 'engine/overlay.js', 'engine/mvmz.js', 'engine/stage.css',
+  'engine/easyrpg/index.html', 'engine/easyrpg/boot.js', 'engine/mkxp/index.html', 'engine/mkxp/boot.js', 'engine/mkxp/pack-worker.js', 'engine/mkxp/cheats.rb', 'engine/mkxp/nostalgist.umd.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png',
   'vendor/lz-string.min.js', 'vendor/pako.umd.min.js', 'vendor/marshal.mjs', 'vendor/ogg-vorbis-decoder.min.js',
   'vendor/libarchive/index.js', 'vendor/libarchive/libarchive.wasm'
 ];
@@ -16,7 +17,7 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => Promise.all(SHELL_FILES.map(f => c.add(new Request(f, { cache: 'reload' }))))));
 });
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k.startsWith('shell-') && k !== SHELL) await caches.delete(k);
+  for (const k of await caches.keys()) if ((k.startsWith('shell-') && k !== SHELL) || (k.startsWith('engines-') && k !== ENGINES)) await caches.delete(k);
   await self.clients.claim();
 })()));
 
@@ -133,7 +134,8 @@ function isolate(res) {
 
 async function shell(req, url) {
   if (url.pathname.startsWith(BASE + 'engine/easyrpg/games/')) return isolate(await easyrpg(req, url));
-  const engine = url.pathname.startsWith(BASE + 'engine/easyrpg/') || url.pathname.startsWith(BASE + 'engine/mkxp/');
+  // The big engine files are fetched the first time a game needs them, then kept across app updates.
+  const engine = /^engine\/(easyrpg\/index|mkxp\/mkxp-z_libretro|mkxp\/wqymicrohei)\.(js|wasm|ttf)$/.test(url.pathname.slice(BASE.length));
   const cache = await caches.open(engine ? ENGINES : SHELL);
   const hit = await cache.match(req, { ignoreSearch: true });
   let res = hit;

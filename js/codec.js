@@ -115,7 +115,7 @@ export function open(path, data, hint = {}) {
 
 const bin = s => Uint8Array.from(s, c => c.charCodeAt(0));
 const str = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return s; };
-export async function openSave(engine, name, value) {
+export async function openSave(engine, name, value, id) {
   if (engine === 'mv') {
     const t = LZString.decompressFromBase64(value); if (!t) throw new Error('This save is empty or uses custom encryption');
     const f = json(t); return { root: f.root, encode: () => LZString.compressToBase64(JSON.stringify(f.root)) };
@@ -123,7 +123,7 @@ export async function openSave(engine, name, value) {
   if (engine === 'mz') {
     const f = json(dec.decode(pako.inflate(bin(value)))); return { root: f.root, encode: () => str(pako.deflate(JSON.stringify(f.root), { level: 1 })) };
   }
-  return open(name, value, await hintFor(null));
+  return open(name, value, await hintFor(engine === '2k' ? id : null));
 }
 export async function hintFor(id) {
   if (!id) return {};

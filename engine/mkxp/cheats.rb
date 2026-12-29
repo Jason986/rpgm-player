@@ -8,7 +8,14 @@ module RPCheats
     attr_reader :god
 
     def ready?
-      defined?(Game_Actor) && $game_party && $game_player && $data_system ? true : false
+      defined?(Game_Actor) && $game_party && $game_player && $data_system && $game_map && $game_map.map_id.to_i > 0 ? true : false
+    end
+
+    def talking?
+      m = $game_message
+      return true if m && (m.respond_to?(:busy?) ? m.busy? : m.respond_to?(:visible) && m.visible)
+      t = $game_temp
+      t && t.respond_to?(:message_window_showing) && t.message_window_showing ? true : false
     end
 
     def patch
@@ -29,7 +36,7 @@ module RPCheats
       down = (Input.pressex?(KEY) rescue false) || (Input.press?(Input::L) && Input.press?(Input::R))
       if down && !@held
         @held = true
-        open if ready?
+        open
       elsif !down
         @held = false
       end
@@ -87,6 +94,7 @@ module RPCheats
 
     def save
       return "You can't save during a battle" if fighting?
+      return "Finish this conversation, then save" if talking?
       if defined?(SceneManager) then SceneManager.call(Scene_Save)
       elsif defined?(Scene_File) && Scene_File.instance_method(:initialize).arity == 3 then $scene = Scene_File.new(true, false, false)
       else $scene = Scene_Save.new
@@ -122,10 +130,11 @@ module RPCheats
 
     def open
       @open = true
-      patch
+      patch if ready?
       w, h = (Graphics.width rescue 640), (Graphics.height rescue 480)
       pic = Bitmap.new(w, h)
       pic.font = Font.new
+      pic.font.name = "WenQuanYi Micro Hei"
       pic.font.size = 22
       pic.font.bold = pic.font.italic = false
       pic.font.color = Color.new(255, 255, 255)
@@ -138,7 +147,7 @@ module RPCheats
       spr.bitmap = pic
       spr.z = 2_000_000
       line, rows = 28, (h - 92) / 28
-      stack = [["Cheats", main, 0]]
+      stack = [ready? ? ["Cheats", main, 0] : ["Start or load a game first", [["Close", nil, lambda { |n| :close }]], 0]]
       note = nil
       fresh = true
       hold = 0

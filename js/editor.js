@@ -130,7 +130,7 @@ export async function editSaves(game) {
     const all = await listSaves(game);
     s.body.replaceChildren(all.length ? '' : el('p', { textContent: 'No saves yet. Save inside the game, or add save files from a PC.' }), ...all.map(v => el('button', { type: 'button', className: 'row go', async onclick() {
       try {
-        const f = await openSave(game.engine, v.key, v.v), q = await quickSave(game, f);
+        const f = await openSave(game.engine, v.key, v.v, game.id), q = await quickSave(game, f);
         editSheet(slot(v.key), f, async out => { await RPDB.putSave(game.id, v.key, out instanceof Uint8Array ? out.slice().buffer : out); draw(); }, q,
           (s2, clean) => [el('button', { className: 'act', type: 'button', textContent: 'Delete save', async onclick() { if (!await confirmBox(`Delete ${slot(v.key)}? This can\u2019t be undone.`, 'Delete save', 'Cancel')) return; await RPDB.delSave(game.id, v.key); clean(); s2.close(); draw(); } })]);
       } catch (e) { toast('Couldn\u2019t open this save: ' + e.message); }

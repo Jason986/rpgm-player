@@ -26,11 +26,11 @@ async function draw() {
   $('games').replaceChildren(...games.map(g => {
     let url = covers.get(g.id);
     if (g.cover && !url) covers.set(g.id, url = URL.createObjectURL(new Blob([g.cover], { type: 'image/jpeg' })));
-    const rtp = g.engine === 'rtp';
+    const rtp = g.engine === 'rtp', start = () => g.broken ? add(g.id) : play(g);
     return el('li', { className: 'game' },
-      rtp ? null : el('button', { className: 'cover', type: 'button', 'aria-label': 'Play ' + g.title, onclick: () => play(g) }, url ? el('img', { src: url, alt: '' }) : el('span', { textContent: g.title })),
-      el('div', { className: 'info' }, el('h2', { textContent: g.title }), el('p', { textContent: `${ENGINE[g.engine]} \u00b7 ${size(g.bytes)}` }),
-        el('div', {}, rtp ? null : el('button', { className: 'act main', type: 'button', textContent: 'Play', onclick: () => play(g) }), el('button', { className: 'act', type: 'button', textContent: 'Options', onclick: () => options(g) }))));
+      rtp ? null : el('button', { className: 'cover', type: 'button', 'aria-label': (g.broken ? 'Update ' : 'Play ') + g.title, onclick: start }, url ? el('img', { src: url, alt: '' }) : el('span', { textContent: g.title })),
+      el('div', { className: 'info' }, el('h2', { textContent: g.title }), el('p', { textContent: g.broken ? 'The last update didn\u2019t finish. Your saves are safe.' : `${ENGINE[g.engine]} \u00b7 ${size(g.bytes)}` }),
+        el('div', {}, rtp ? null : el('button', { className: 'act main', type: 'button', textContent: g.broken ? 'Update again' : 'Play', onclick: start }), el('button', { className: 'act', type: 'button', textContent: 'Options', onclick: () => options(g) }))));
   }));
   if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); $('space').textContent = e.quota && games.length ? `Using ${size(e.usage || 0)}. About ${size(e.quota - e.usage)} free for games.` : ''; }
 }
@@ -43,7 +43,7 @@ function options(g) {
   s.body.append(el('label', { className: 'row' }, el('span', { textContent: 'Name' }), name));
   if (g.engine !== 'rtp') s.body.append(
     go('Saves', 'Edit, back up or add save files', () => editSaves(g)),
-    go('Edit game data', 'Items, enemies, characters, maps and more', () => editData(g)),
+    g.broken ? '' : go('Edit game data', 'Items, enemies, characters, maps and more', () => editData(g)),
     go('Update this game', 'Import a newer version and keep your saves', () => { s.close(); add(g.id); }));
   if (/^m[vz]$/.test(g.engine)) s.body.append(tog('Desktop mode', 'Try this if the game stops with an error about \u201crequire\u201d or \u201cprocess\u201d', 'desktop'));
   s.body.append(el('p', { className: 'fine', textContent: `${ENGINE[g.engine]}, ${g.files.toLocaleString()} files, ${size(g.bytes)}` }));
@@ -91,4 +91,4 @@ $('tip').hidden = !ios || installed || sessionStorage.tip === '1';
 $('tip-ok').onclick = () => { sessionStorage.tip = '1'; $('tip').hidden = true; };
 window.addEventListener('pageshow', e => { if (e.persisted) draw(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => toast('Offline setup failed: ' + e.message));
-draw().catch(e => toast('Storage isn\u2019t available: ' + e.message));
+RPDB.tidy().catch(() => {}).then(draw).catch(e => toast('Storage isn\u2019t available: ' + e.message));

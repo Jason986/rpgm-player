@@ -133,7 +133,8 @@ async function run(files0, replace) {
   };
   const fromArchive = new Set();
   try {
-    if (replace) await RPDB.removeGame(id, true);
+    await RPDB.put('kv', id, 'importing');
+    if (replace) await RPDB.removeGame(id, true, { ...self.oldGame, broken: true, files: 0, bytes: 0 });
     await src.each(i => names[i] || saves[i], async (i, d) => {
       if (saves[i]) await RPDB.putSave(id, saves[i], /^m[vz]$/.test(found.engine) ? text(d) : d.slice(0));
       const p = names[i];
@@ -162,10 +163,11 @@ async function run(files0, replace) {
     };
     await RPDB.put('lists', files, id);
     await RPDB.put('games', game);
+    await RPDB.del('kv', 'importing');
     say('done', { game });
   } catch (e) {
     batch = [];
-    await RPDB.removeGame(id, !!replace).catch(() => {});
+    await RPDB.removeGame(id, !!replace, replace ? await RPDB.get('games', id) : null).then(() => RPDB.del('kv', 'importing')).catch(() => {});
     throw e;
   }
 }
@@ -174,7 +176,8 @@ onmessage = async ev => {
   try {
     const { files, replace } = ev.data;
     if (replace) self.oldGame = await RPDB.get('games', replace);
-    await run(files, replace);
+    const job = () => run(files, replace);
+    await (navigator.locks ? navigator.locks.request('rp-import', job) : job());
   } catch (e) {
     console.error(e);
     const full = e && (e.name === 'QuotaExceededError' || /quota|disk|space/i.test(e.message || ''));

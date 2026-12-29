@@ -140,18 +140,24 @@
       // MV on iPhone advances one step per screen refresh, so keep it at 60 steps a second
       // whether the display runs at 30 (Low Power Mode), 60 or 120 Hz.
       let last = 0, owed = 0;
-      const step = () => { if (S.updateInputData) S.updateInputData(); S.changeScene(); S.updateScene(); };
+      // On iPhone, MV reads the buttons once per screen refresh, before it knows how many steps that
+      // refresh needs. A tap is only "new" for one reading, so read exactly once per step instead.
+      // Early MV versions (no _accumulator) work this way on every device.
+      const read = S.updateInputData, phone = !('_accumulator' in S) || Utils.isMobileSafari && Utils.isMobileSafari();
+      if (read && phone) S.updateInputData = function () {};
+      const step = () => { if (read) read.call(S); S.changeScene(); S.updateScene(); };
       wrap(S, 'updateMain', f => function () {
         const now = performance.now(), dt = Math.min(now - last, 100); last = now;
         if (paused) { this.renderScene(); return this.requestUpdate(); }
         let extra = C.speed - 1;
-        if (Utils.isMobileSafari && Utils.isMobileSafari()) {
+        if (phone) {
           owed += dt / (1000 / 60);
           if (owed < 0.75) return this.requestUpdate();
           const n = Math.max(1, Math.round(owed)); owed = Math.max(-0.5, Math.min(0.5, owed - n));
           extra = n * C.speed - 1;
         }
         for (let i = 0; i < extra; i++) step();
+        if (read && phone) read.call(this);
         return f.call(this);
       });
     }
@@ -165,9 +171,11 @@
     try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
   }
 
+  let looks = 0;   // how many times the game has checked its buttons
   window.RPHooks = {
     core() {
       if (B.opts.desktop && window.Utils) Utils.isNwjs = () => false;
+      if (window.Input) { const check = Input.update; Input.update = function () { const r = check.apply(this, arguments); looks++; return r; }; }
       if (window.Graphics) Graphics._defaultStretchMode = () => true;   // iPads call themselves Macs
     },
     managers() {
@@ -229,7 +237,7 @@
     } }
   ];
 
-  const pad = RPOverlay.create({ home, tabs, onExit: leave, onGesture: wakeAudio, onPanel: on => { paused = on; } });
+  const pad = RPOverlay.create({ home, tabs, frames: () => looks, onExit: leave, onGesture: wakeAudio, onPanel: on => { paused = on; } });
   window.RPPad = pad;
 
   // ---- Errors a player can act on ----
