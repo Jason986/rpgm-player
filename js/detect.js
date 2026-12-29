@@ -71,6 +71,8 @@
       const m = /^(.+)\.rmmzsave$/i.exec(file);
       if (m) return m[1].toLowerCase();
     }
+    if (found.engine === '2k' && at === root && /^save\d\d\.lsd$/i.test(file)) return 'Save' + file.slice(4, 6) + '.lsd';
+    if (/^(xp|vx|ace)$/.test(found.engine) && at === root && /^save.*\.(rxdata|rvdata2?)$/i.test(file)) return file;
     return null;
   }
 

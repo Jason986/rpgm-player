@@ -10,7 +10,7 @@ const installed = navigator.standalone || matchMedia('(display-mode: standalone)
 const covers = new Map();
 
 function playUrl(g) {
-  if (g.engine === '2k') return `engine/easyrpg/index.html?game=${g.id}`;
+  if (g.engine === '2k') return `engine/easyrpg/index.html?game=${g.id}&test-play`;
   if (/^(xp|vx|ace)$/.test(g.engine)) return `engine/mkxp/index.html?game=${g.id}`;
   return `play/${g.id}/index.html`;
 }

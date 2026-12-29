@@ -6,7 +6,7 @@ const SHELL = 'shell-' + VERSION, ENGINES = 'engines-1';
 const BASE = new URL('./', self.location).pathname;
 const SHELL_FILES = [
   './', 'index.html', 'css/app.css', 'js/db.js', 'js/zip.js', 'js/detect.js', 'js/rgssad.js', 'js/codec.js', 'js/editor.js', 'js/ui.js', 'js/app.js', 'vendor/lcf.mjs', 'vendor/dotgothic16-latin-400-normal.woff2',
-  'js/import-worker.js', 'engine/overlay.js', 'engine/mvmz.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png',
+  'js/import-worker.js', 'engine/overlay.js', 'engine/mvmz.js', 'engine/stage.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png',
   'vendor/lz-string.min.js', 'vendor/pako.umd.min.js', 'vendor/marshal.mjs', 'vendor/ogg-vorbis-decoder.min.js',
   'vendor/libarchive/index.js', 'vendor/libarchive/libarchive.wasm'
 ];
@@ -103,6 +103,26 @@ async function play(req, url) {
   return respond(req, body, /^(text|application\/json)/.test(type) ? type + '; charset=utf-8' : type);
 }
 
+// 2000/2003 games: EasyRPG asks for an index first, then for files by their real names.
+async function rtpId(test) { for (const g of await RPDB.games()) if (g.engine === 'rtp') { const l = await RPDB.get('lists', g.id) || []; if (l.some(f => test.test(f[0]))) return g.id; } return null; }
+const LCF_RTP = /^(chipset|charset)\//i;
+async function easyrpg(req, url) {
+  const rest = url.pathname.slice((BASE + 'engine/easyrpg/games/').length), id = rest.slice(0, rest.indexOf('/'));
+  const path = decodeURIComponent(rest.slice(id.length + 1)), rtp = await rtpId(LCF_RTP);
+  if (path === 'index.json') {
+    const root = {};
+    for (const g of [rtp, id]) for (const [p] of g ? await RPDB.get('lists', g) || [] : []) {
+      const parts = p.split('/'), file = parts.pop(), low = s => s.normalize('NFKC').toLowerCase(); let at = root;
+      for (const d of parts) at = at[low(d)] || (at[low(d)] = { _dirname: d });
+      at[low(file)] = file;
+      if (parts.length) at[low(file).replace(/\.[^.]+$/, '')] = file;
+    }
+    return new Response(JSON.stringify({ metadata: { version: 2 }, cache: root }), { headers: { 'Content-Type': 'application/json' } });
+  }
+  const f = await RPDB.file(id, path) || (rtp && await RPDB.file(rtp, path));
+  return f ? respond(req, f.d, TYPES[ext(path)] || 'application/octet-stream') : new Response('Not in this game', { status: 404 });
+}
+
 // XP/VX/Ace needs threads, which browsers only allow on isolated pages.
 function isolate(res) {
   if (!res || res.type === 'opaque' || res.status === 0) return res;
@@ -112,6 +132,7 @@ function isolate(res) {
 }
 
 async function shell(req, url) {
+  if (url.pathname.startsWith(BASE + 'engine/easyrpg/games/')) return isolate(await easyrpg(req, url));
   const engine = url.pathname.startsWith(BASE + 'engine/easyrpg/') || url.pathname.startsWith(BASE + 'engine/mkxp/');
   const cache = await caches.open(engine ? ENGINES : SHELL);
   const hit = await cache.match(req, { ignoreSearch: true });

@@ -135,7 +135,7 @@ async function run(files0, replace) {
   try {
     if (replace) await RPDB.removeGame(id, true);
     await src.each(i => names[i] || saves[i], async (i, d) => {
-      if (saves[i]) await RPDB.putSave(id, saves[i], text(d));
+      if (saves[i]) await RPDB.putSave(id, saves[i], /^m[vz]$/.test(found.engine) ? text(d) : d.slice(0));
       const p = names[i];
       if (p) {
         if (isArchive(p)) {
