@@ -51,6 +51,16 @@
   const range = id => IDBKeyRange.bound([id, ''], [id, '\uffff']);
   const key = path => path.replace(/\\/g, '/').replace(/^\.?\/+/, '').replace(/\/{2,}/g, '/').normalize('NFC').toLowerCase();
 
+  // XP/VX/VX Ace games also have a packed copy in file storage (see engine/mkxp/pack-worker.js).
+  async function dropPack(id) {
+    const root = await navigator.storage.getDirectory(), walk = async p => { let d = root; for (const n of p) d = await d.getDirectoryHandle(n); return d; };
+    const kit = await g.RPDB.get('kv', 'kit:' + id);
+    await walk(['games']).then(d => d.removeEntry(id + '.mkxpz')).catch(() => {});
+    await walk(['saves', 'mkxp-z', 'Saves']).then(d => d.removeEntry(id + '-', { recursive: true })).catch(() => {});
+    if (kit) await walk(['system', 'mkxp-z', 'RTP']).then(d => d.removeEntry(kit + '.mkxpz')).catch(() => {});
+    for (const k of ['pack:', 'sync:', 'over:', 'kit:']) await g.RPDB.del('kv', k + id);
+  }
+
   g.RPDB = {
     key, open,
     get: (store, k) => tx([store], 'readonly', t => t.objectStore(store).get(k)),
@@ -87,6 +97,9 @@
       await this.put('games', game);
       return game;
     },
+    async dropFiles(id, paths) {
+      for (let i = 0; i < paths.length; i += 400) await tx(['files'], 'readwrite', t => { for (const p of paths.slice(i, i + 400)) t.objectStore('files').delete([id, key(p)]); });
+    },
     // Remove files in slices: one huge delete can time out on a phone.
     async removeGame(id, keepSaves) {
       for (const store of ['files', 'edits']) {
@@ -100,6 +113,7 @@
         t.objectStore('lists').delete(id);
         if (!keepSaves) t.objectStore('saves').delete(range(id));
       });
+      await dropPack(id).catch(() => {});
     }
   };
 })(self);
