@@ -29,6 +29,8 @@ Tap Add game and pick a `.zip`, `.7z` or `.rar`, or an unpacked folder. The type
 ## Cheats and editing
 
 - In a game, tap Cheats. In XP, VX and VX Ace choose Open cheat menu, or press L and R together.
+- Gallery (in Cheats) finds the game's gallery and unlocks it. A gallery room only looks unlocked while you are in it, so the story is not changed. Galleries built in an unusual way may not be found. RPG Maker 2000/2003 games do not have this.
+- Library asks before it leaves a game, because anything not saved is lost.
 - In the library, Options has Saves (edit, back up, add) and Edit game data (items, enemies, characters, maps). Edits can be undone; the original files are kept.
 
 ## Changing the app

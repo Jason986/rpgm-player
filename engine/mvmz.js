@@ -9,7 +9,9 @@
   const store = Object.assign(Object.create(null), B.saves);
   let failed = false;
   const persist = p => p.catch(e => { if (!failed) { failed = true; pad.toast('Saving failed: ' + (e && e.message || e) + '. Your phone may be out of space.', [['OK']]); } });
-  const setItem = (k, v) => { k = String(k); store[k] = String(v); persist(RPDB.putSave(B.id, k, store[k])); };
+  let savedAt = 0;
+  const noteSave = k => { if (/^(file\d+|RPG File\d+)$/.test(k)) savedAt = Date.now(); };
+  const setItem = (k, v) => { k = String(k); store[k] = String(v); noteSave(k); persist(RPDB.putSave(B.id, k, store[k])); };
   const removeItem = k => { k = String(k); if (k in store) { delete store[k]; persist(RPDB.delSave(B.id, k)); } };
   const api = {
     getItem: k => { k = String(k); return k in store ? store[k] : null; }, setItem, removeItem,
@@ -29,7 +31,7 @@
     const short = k => String(k).replace(/^rmmzsave\.[^.]+\./, '');
     const gameId = () => window.$dataSystem && $dataSystem.advanced ? $dataSystem.advanced.gameId : 0;
     const over = {
-      setItem: (k, v) => { k = short(k); store[k] = v; return (/test$/.test(k) ? Promise.resolve() : RPDB.putSave(B.id, k, v)).then(() => v); },
+      setItem: (k, v) => { k = short(k); store[k] = v; noteSave(k); return (/test$/.test(k) ? Promise.resolve() : RPDB.putSave(B.id, k, v)).then(() => v); },
       getItem: k => { k = short(k); return Promise.resolve(k in store ? store[k] : null); },
       removeItem: k => { k = short(k); delete store[k]; return RPDB.delSave(B.id, k).then(() => undefined); },
       keys: () => Promise.resolve(Object.keys(store).map(k => /^(file\d+|global|config)$/.test(k) ? `rmmzsave.${gameId()}.${k}` : k)),
@@ -134,6 +136,7 @@
     wrap(proto('Window_Message'), 'isTriggered', f => function () { return C.skip || f.call(this); });
     wrap(proto('Window_Message'), 'updateShowFast', f => function () { f.call(this); if (C.skip) this._showFast = this._pauseSkip = true; });
 
+    gallery.install();
     const S = window.SceneManager;
     if (B.engine === 'mz') wrap(S, 'determineRepeatNumber', f => function (dt) { const n = f.call(this, dt); return paused ? 0 : n * C.speed; });
     else {
@@ -218,6 +221,11 @@
   const named = (list, fallback) => (list || []).map((n, id) => ({ id, name: typeof n === 'string' ? n : n && n.name || '' })).filter(i => i.id && (i.name || fallback)).map(i => ({ id: i.id, name: i.name || fallback + ' ' + i.id }));
   const say = m => pad.toast(m, [], 1800);
 
+  const gallery = RPGallery({
+    wrap, say: m => say(m), onMap, playing: () => has() && $gameMap.mapId() > 0, choice: B.opts.gallery,
+    saveChoice: g => { B.opts = { ...B.opts, gallery: g }; RPDB.patchGame(B.id, { opts: B.opts }).catch(() => {}); }
+  });
+
   const tabs = u => [
     { name: 'Cheats', build: () => !has() ? need(u) : [
       u.actions(
@@ -234,6 +242,7 @@
       u.row('Game speed', '1 is normal', u.number(() => C.speed, v => C.speed = Math.max(1, Math.min(10, Math.round(v))), 1, 'game speed')),
       u.row('Walking speed', '0 is normal', u.number(() => C.walk, v => C.walk = Math.max(-2, Math.min(4, v)), 0.5, 'walking speed'))
     ] },
+    { name: 'Gallery', build: () => gallery.build(u, () => pad.toggle(false)) },
     { name: 'Items', build: () => {
       if (!has()) return need(u);
       const kinds = [['Items', $dataItems], ['Weapons', $dataWeapons], ['Armor', $dataArmors]], out = u.el('div');
@@ -266,7 +275,7 @@
     } }
   ];
 
-  const pad = RPOverlay.create({ home, tabs, frames: () => looks, onExit: leave, onGesture: wakeAudio, onPanel: on => { paused = on; } });
+  const pad = RPOverlay.create({ home, tabs, frames: () => looks, onExit: leave, savedAt: () => savedAt, onGesture: wakeAudio, onPanel: on => { paused = on; } });
   window.RPPad = pad;
 
   // ---- Errors a player can act on ----

@@ -17,7 +17,7 @@ function playUrl(g) {
 
 async function play(g) {
   if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return toast('The app is still setting up. Close it, open it again and retry.');
-  location.assign(playUrl(g));
+  location.replace(playUrl(g));   // nothing to go back to, so a swipe from the screen edge can't leave the game
 }
 
 async function draw() {

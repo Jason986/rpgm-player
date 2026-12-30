@@ -83,6 +83,10 @@
   .keys button{min-height:44px;border-radius:8px;border:1.5px solid #ffffff90;background:#0b124055;padding:0}
   .toast{position:absolute;top:calc(var(--t) + 10px);left:12px;right:12px;margin:auto;max-width:520px;background:#0b1240f0;border:2px solid #fff;border-radius:10px;padding:10px 14px;pointer-events:auto;font-size:15px}
   .toast button{margin:8px 8px 0 0}
+  .ask{position:absolute;inset:0;pointer-events:auto;touch-action:none;display:grid;place-items:center;padding:16px;background:#000000a6}
+  .ask[hidden]{display:none}
+  .ask>div{width:min(100%,360px);padding:16px 18px;border:3px solid var(--line);border-radius:14px;background:linear-gradient(var(--win),var(--deep))}
+  .ask p{margin:4px 0 14px}.ask .acts{margin:0;grid-template-columns:1fr 1fr}
   button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--cur);outline-offset:2px}
   @media(prefers-reduced-motion:reduce){*{transition:none!important}}`;
 
@@ -195,16 +199,32 @@
       if (on) { for (const k of [...held]) setKey(k, false); draw(); }
       if (cfg.onPanel) cfg.onPanel(on);
     }
+    // Leaving drops whatever wasn't saved, so a stray tap on Library isn't enough. The question sits
+    // away from that button and ignores the first moment, so a double tap can't answer it either.
+    const lost = el('p'); let asked = 0;
+    const ask = el('div', { className: 'ask', hidden: true, role: 'alertdialog', 'aria-label': 'Leave the game?' }, el('div', {},
+      el('h3', { textContent: 'Leave the game?' }), lost,
+      ui.actions(ui.button('Keep playing', () => question(false)), ui.button('Leave game', () => { if (performance.now() - asked > 450) cfg.onExit ? cfg.onExit() : location.replace(cfg.home); }))));
+    function question(on) {
+      ask.hidden = !on; pad.style.display = on || !sheet.hidden ? 'none' : '';
+      if (on) {
+        for (const k of [...held]) setKey(k, false);
+        const at = cfg.savedAt ? cfg.savedAt() : null, min = Math.floor((Date.now() - at) / 60000);
+        lost.textContent = 'Anything since your last save will be lost.' + (at === null ? '' : !at ? ' You haven\u2019t saved since opening it.' : ` You last saved ${min < 1 ? 'less than a minute' : min === 1 ? 'a minute' : min < 120 ? min + ' minutes' : Math.floor(min / 60) + ' hours'} ago.`);
+        asked = performance.now();
+      }
+      if (cfg.onPanel) cfg.onPanel(on || !sheet.hidden);
+    }
     const bar = el('div', { className: 'bar' },
       el('button', { type: 'button', textContent: 'Cheats', on: { click: () => toggle(sheet.hidden) } }),
-      el('button', { type: 'button', textContent: 'Library', on: { click: () => cfg.onExit ? cfg.onExit() : location.assign(cfg.home) } }));
+      el('button', { type: 'button', textContent: 'Library', on: { click: () => question(true) } }));
 
     function apply() {
       wrap.style.setProperty('--size', pref.size + 'px'); wrap.style.setProperty('--fade', pref.fade / 100); wrap.style.setProperty('--lift', pref.rise + 'px');
       wrap.classList.toggle('hide', pref.hidden); savePref();
     }
     apply();
-    root.append(el('style', { textContent: CSS }), wrap); wrap.append(pad, bar, sheet);
+    root.append(el('style', { textContent: CSS }), wrap); wrap.append(pad, bar, sheet, ask);
     for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mousemove', 'mouseup', 'click', 'dblclick', 'wheel', 'pointerdown', 'pointermove', 'pointerup', 'keydown', 'keyup', 'keypress'])
       host.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
