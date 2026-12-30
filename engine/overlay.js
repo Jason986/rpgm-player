@@ -75,6 +75,7 @@
   .step{display:flex;align-items:center;gap:4px;flex:none}
   .step button{width:44px;height:44px;border-radius:9px;border:2px solid #fff;background:#0b124055;font-size:20px;font-weight:700;padding:0}
   .field,.step input{height:44px;border-radius:9px;border:2px solid #ffffffb0;background:#0b1240;padding:0 10px;font-size:16px;-webkit-user-select:text;user-select:text;width:100%}
+  .field::placeholder{color:#fff;opacity:.7}
   .step input{width:92px;text-align:center;font-variant-numeric:tabular-nums}
   select.field{appearance:none}
   h3{font-size:17px;margin:16px 0 4px}h3:first-child{margin-top:2px}

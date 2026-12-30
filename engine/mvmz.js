@@ -137,6 +137,7 @@
     wrap(proto('Window_Message'), 'updateShowFast', f => function () { f.call(this); if (C.skip) this._showFast = this._pauseSkip = true; });
 
     gallery.install();
+    values.install();
     const S = window.SceneManager;
     if (B.engine === 'mz') wrap(S, 'determineRepeatNumber', f => function (dt) { const n = f.call(this, dt); return paused ? 0 : n * C.speed; });
     else {
@@ -221,10 +222,13 @@
   const named = (list, fallback) => (list || []).map((n, id) => ({ id, name: typeof n === 'string' ? n : n && n.name || '' })).filter(i => i.id && (i.name || fallback)).map(i => ({ id: i.id, name: i.name || fallback + ' ' + i.id }));
   const say = m => pad.toast(m, [], 1800);
 
+  const inGame = () => has() && $gameMap.mapId() > 0;
   const gallery = RPGallery({
-    wrap, say: m => say(m), onMap, playing: () => has() && $gameMap.mapId() > 0, choice: B.opts.gallery,
+    wrap, say: m => say(m), onMap, playing: inGame, choice: B.opts.gallery,
     saveChoice: g => { B.opts = { ...B.opts, gallery: g }; RPDB.patchGame(B.id, { opts: B.opts }).catch(() => {}); }
   });
+
+  const values = RPValues({ wrap, playing: inGame, onMap, panelOpen: () => pad.open });
 
   const tabs = u => [
     { name: 'Cheats', build: () => !has() ? need(u) : [
@@ -243,6 +247,7 @@
       u.row('Walking speed', '0 is normal', u.number(() => C.walk, v => C.walk = Math.max(-2, Math.min(4, v)), 0.5, 'walking speed'))
     ] },
     { name: 'Gallery', build: () => gallery.build(u, () => pad.toggle(false)) },
+    { name: 'Find values', build: () => inGame() ? values.build(u) : need(u) },
     { name: 'Items', build: () => {
       if (!has()) return need(u);
       const kinds = [['Items', $dataItems], ['Weapons', $dataWeapons], ['Armor', $dataArmors]], out = u.el('div');

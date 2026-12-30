@@ -1,12 +1,12 @@
 // Two jobs: keep the app working offline, and act as the "disc drive":
 // anything under play/<game id>/ is answered from the phone's storage.
 importScripts('js/db.js');
-const VERSION = 'v4';   // raise this with every change you publish, or phones keep the old files
+const VERSION = 'v5';   // raise this with every change you publish, or phones keep the old files
 const SHELL = 'shell-' + VERSION, ENGINES = 'engines-1';   // raise the number when an engine file itself is replaced
 const BASE = new URL('./', self.location).pathname;
 const SHELL_FILES = [
   './', 'index.html', 'css/app.css', 'js/db.js', 'js/zip.js', 'js/detect.js', 'js/rgssad.js', 'js/codec.js', 'js/editor.js', 'js/ui.js', 'js/app.js', 'vendor/lcf.mjs', 'vendor/dotgothic16-latin-400-normal.woff2',
-  'js/import-worker.js', 'engine/overlay.js', 'engine/gallery.js', 'engine/mvmz.js', 'engine/stage.css',
+  'js/import-worker.js', 'engine/overlay.js', 'engine/maps.js', 'engine/gallery.js', 'engine/values.js', 'engine/mvmz.js', 'engine/stage.css',
   'engine/easyrpg/index.html', 'engine/easyrpg/boot.js', 'engine/mkxp/index.html', 'engine/mkxp/boot.js', 'engine/mkxp/pack-worker.js', 'engine/mkxp/cheats.rb', 'engine/mkxp/nostalgist.umd.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png',
   'vendor/lz-string.min.js', 'vendor/pako.umd.min.js', 'vendor/marshal.mjs', 'vendor/ogg-vorbis-decoder.min.js',
   'vendor/libarchive/index.js', 'vendor/libarchive/libarchive.wasm'
@@ -66,7 +66,7 @@ async function gamePage(id, html) {
   const json = JSON.stringify(boot).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const inject = `<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script>window.__RP=${json}</script><script src="${BASE}js/db.js"></script>${texts}<script src="${BASE}engine/overlay.js"></script><script src="${BASE}engine/gallery.js"></script><script src="${BASE}engine/mvmz.js"></script>`;
+<script>window.__RP=${json}</script><script src="${BASE}js/db.js"></script>${texts}<script src="${BASE}engine/overlay.js"></script><script src="${BASE}engine/maps.js"></script><script src="${BASE}engine/gallery.js"></script><script src="${BASE}engine/values.js"></script><script src="${BASE}engine/mvmz.js"></script>`;
   html = html.replace(/<meta[^>]+name=["']?viewport["']?[^>]*>/ig, '');
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + inject) : inject + html;
 }

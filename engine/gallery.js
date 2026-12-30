@@ -74,7 +74,7 @@
     const infoName = id => { const i = $dataMapInfos && $dataMapInfos[id]; return i ? i.name : ''; };
     // Remembered by name as well as number, because an updated game can move its maps around.
     const isOn = id => id in on.rooms && on.rooms[id] === infoName(id);
-    let here = null, found = null, finding = null, progress = '', repaint = null;
+    let here = null, found = null, repaint = null;
     const enter = id => { here = isOn(id) && window.$dataMap && $dataMap.events ? planRoom(id, $dataMap) : null; };
     const room = () => here && window.$gameMap && $gameMap.mapId() === here.id ? here : null;
 
@@ -124,22 +124,19 @@
     }
 
     // ---- finding them ----
-    async function find() {
-      const maps = $dataMapInfos.filter(Boolean), out = { rooms: [], ways: {}, on: new Set(), off: new Set() }; let done = 0, unread = 0;
-      const look = list => { for (const { code, parameters: a } of list) {
-        if (code === 201 && a[0] === 0 && !out.ways[a[1]]) out.ways[a[1]] = [a[2], a[3], a[4]];
-        if (code === 121) for (let i = a[0]; i <= a[1]; i++) out[a[2] === 0 ? 'on' : 'off'].add(i);
-      } };
-      for (const ce of $dataCommonEvents) look(cmds(ce));
-      for (const t of $dataTroops) for (const p of t && t.pages || []) look(cmds(p));
-      const one = async info => {
-        let map = null;
-        try { const r = await fetch('data/Map' + String(info.id).padStart(3, '0') + '.json'); if (r.ok) map = await r.json(); } catch (e) {}
-        progress = `Looking for the gallery: ${++done} of ${maps.length} maps`; if (repaint) repaint();
-        if (!map) { unread++; if (NAME.test(info.name)) out.rooms.push({ id: info.id, name: info.name, count: 0 }); return; }
-        const events = (map.events || []).filter(Boolean); let count = 0, marked = 0, spot = null;
-        for (const ev of events) {
-          for (const p of ev.pages) look(cmds(p));
+    let out = null;
+    RPMaps.add({
+      start() { out = { rooms: [], ways: {}, on: new Set(), off: new Set(), unread: 0 }; },
+      list(list) {
+        for (const { code, parameters: a } of list) {
+          if (code === 201 && a[0] === 0 && !out.ways[a[1]]) out.ways[a[1]] = [a[2], a[3], a[4]];
+          if (code === 121) for (let i = a[0]; i <= a[1]; i++) out[a[2] === 0 ? 'on' : 'off'].add(i);
+        }
+      },
+      map(info, map) {
+        if (!map) { out.unread++; if (NAME.test(info.name)) out.rooms.push({ id: info.id, name: info.name, count: 0 }); return; }
+        let count = 0, marked = 0, spot = null;
+        for (const ev of (map.events || []).filter(Boolean)) {
           const want = openPage(ev), branch = checks(ev);
           if (!want && !branch) continue;
           count++; spot = spot || [ev.x, Math.min(ev.y + 1, map.height - 1), 8];
@@ -147,11 +144,9 @@
         }
         const name = map.displayName || info.name;
         if (count > 1 && NAME.test(info.name + ' ' + map.displayName) || marked > 2) out.rooms.push({ id: info.id, name, count: marked > 2 ? marked : count, spot });
-      };
-      const queue = maps.slice(); await Promise.all(Array.from({ length: 6 }, async () => { while (queue.length) await one(queue.shift()); }));
-      out.rooms.sort((a, b) => b.count - a.count); out.unread = unread;
-      return out;
-    }
+      }
+    });
+    const find = () => RPMaps.read().then(() => { out.rooms.sort((a, b) => b.count - a.count); found = out; });
 
     // ---- the panel ----
     const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -183,12 +178,13 @@
     }
     const build = (u, close) => {
       const box = u.el('div');
-      repaint = () => { if (found) box.replaceChildren(...rows(u, close)); else box.replaceChildren(u.el('p', { textContent: progress || 'Looking for the gallery' })); };
-      if (!window.$dataMapInfos || !window.$dataSystem || !window.$dataCommonEvents || !window.$dataTroops) return [u.el('p', { textContent: 'The game is still loading.' })];
-      if (!found && !finding) finding = find().then(r => { found = r; }, e => { progress = 'The search failed: ' + e.message; finding = null; }).then(() => repaint());
+      if (repaint) RPMaps.unwatch(repaint);
+      repaint = () => { if (found) box.replaceChildren(...rows(u, close)); else box.replaceChildren(u.el('p', { textContent: RPMaps.progress })); };
+      if (!RPMaps.loaded) return [u.el('p', { textContent: 'The game is still loading.' })];
+      if (!found) { RPMaps.watch(repaint); const mine = repaint; find().catch(() => {}).then(() => { RPMaps.unwatch(mine); mine(); }); }
       repaint(); return [box];
     };
     openMenu();
-    return { install, build, find };
+    return { install, build };
   };
 })();
