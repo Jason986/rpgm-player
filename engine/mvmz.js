@@ -138,6 +138,18 @@
 
     gallery.install();
     values.install();
+    // One plugin family stops the whole game when a scene refers to a picture that isn't on screen,
+    // which can happen after a value the scene depends on was edited. Put an empty picture in its
+    // place, and the scene carries on without that layer.
+    wrap(window.PluginManager, 'callCommand', f => function (self, plugin, name, args) {
+      if (/(^|\/)advanced_pictures$/.test(plugin) && !/^create/.test(name) && args && window.$gameScreen) {
+        const stand = (id, opacity) => { id = parseInt(id); if (id > 0 && !$gameScreen.picture(id)) $gameScreen.showPicture(id, '', 0, 0, 0, 100, 100, opacity, 0); };
+        for (const k of ['oldPictureId', 'newPictureId', 'pictureId', 'srcId', 'dstId', 'copyIdSrc']) stand(args[k], 0);
+        stand(args.parentId, 255);   // the pictures attached to it take on its opacity
+        for (const id of String(args.childrenIds || '').match(/\d+/g) || []) stand(id, 0);
+      }
+      return f.apply(this, arguments);
+    });
     const S = window.SceneManager;
     if (B.engine === 'mz') wrap(S, 'determineRepeatNumber', f => function (dt) { const n = f.call(this, dt); return paused ? 0 : n * C.speed; });
     else {

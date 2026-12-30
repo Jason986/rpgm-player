@@ -1,7 +1,7 @@
 // Two jobs: keep the app working offline, and act as the "disc drive":
 // anything under play/<game id>/ is answered from the phone's storage.
 importScripts('js/db.js');
-const VERSION = 'v5';   // raise this with every change you publish, or phones keep the old files
+const VERSION = 'v6';   // raise this with every change you publish, or phones keep the old files
 const SHELL = 'shell-' + VERSION, ENGINES = 'engines-1';   // raise the number when an engine file itself is replaced
 const BASE = new URL('./', self.location).pathname;
 const SHELL_FILES = [
