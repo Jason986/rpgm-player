@@ -4,9 +4,10 @@
   'use strict';
   const READ = /(?:\\?\bv\[|\$gameVariables\.value\()\s*(\d+)/gi, WRITE = /\$gameVariables\.setValue\(\s*(\d+)/g;
   const SPOKEN = /\\n[cr]?<([^>]{1,40})>/gi;   // the usual way MV games name who is talking
-  const SCRATCH = /^\W*([Tt]e?mp|[Dd]ummy|[Ss]cratch)(?![a-z])|^\W*(TE?MP|DUMMY)(?![A-Za-z])|作業用|一時|テンポラリ/;
+  const SCRATCH = /^\W*([Tt]e?mp|[Dd]ummy|[Ss]cratch)(?![a-z])|^\W*(TE?MP|DUMMY)(?![A-Za-z])|作業用|一時|テンポラリ|暂存|暫存|临时|臨時|임시/;
   const TITLES = new Set('the old young man woman girl boy guard lady lord sir miss mister master princess prince king queen captain and'.split(' '));
   const STATS = ['Max HP', 'Max MP', 'Attack', 'Defense', 'M.Attack', 'M.Defense', 'Agility', 'Luck'];
+  const ROLES = [['Heroine', /女主|ヒロイン|여주|히로인|\bheroine\b/i], ['Hero', /男主|남주|\bhero\b/i], ['Main character', /主角|主人公|주인공|\bprotagonist\b/i]];
   const wordsIn = s => s.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase().split(/[^\p{L}]+/u);
   const tokens = name => name.split(/[^\p{L}]+/u).filter(t => /[^\u0000-\u024f]/.test(t) ? t.length > 1 : t.length > 2 && !TITLES.has(t.toLowerCase()));
   const ago = at => {
@@ -18,14 +19,15 @@
     // ---- the values themselves ----
     const data = () => window.$gameVariables && $gameVariables._data || [];
     const isNumber = id => { const v = data()[id]; return v === undefined || v === null || typeof v === 'number'; };
-    const variable = id => ({ key: 'v' + id, id, name: $dataSystem.variables[id] || 'Variable ' + id, get: () => data()[id] || 0, set: n => $gameVariables.setValue(id, Math.round(n)) });
+    const label = n => { const en = RPNames.en(n); return en ? { name: en, was: n } : { name: n }; }, short = n => RPNames.en(n) || n;
+    const variable = id => ({ key: 'v' + id, id, ...label($dataSystem.variables[id] || 'Variable ' + id), get: () => data()[id] || 0, set: n => $gameVariables.setValue(id, Math.round(n)) });
     const gold = { key: 'gold', name: 'Gold', step: 100, get: () => $gameParty.gold(), set: n => $gameParty.gainGold(Math.round(n) - $gameParty.gold()) };
     const stats = a => [
       { key: 'l' + a.actorId(), name: 'Level', get: () => a.level, set: n => a.changeLevel(Math.max(1, Math.min(a.maxLevel(), Math.round(n))), false) },
-      ...STATS.map((n, i) => ({ key: `p${i}-${a.actorId()}`, name: TextManager.param(i) || n, step: i < 2 ? 100 : 10, get: () => a.param(i), set: v => a.addParam(i, Math.round(v) - a.param(i)) }))
+      ...STATS.map((n, i) => ({ key: `p${i}-${a.actorId()}`, name: short(TextManager.param(i)) || n, step: i < 2 ? 100 : 10, get: () => a.param(i), set: v => a.addParam(i, Math.round(v) - a.param(i)) }))
     ];
     const pools = a => [{ key: 'hp' + a.actorId(), name: 'HP', step: 100, get: () => a.hp, set: n => a.setHp(Math.round(n)) }, { key: 'mp' + a.actorId(), name: 'MP', step: 50, get: () => a.mp, set: n => a.setMp(Math.round(n)) }];
-    const owned = (a, list) => list.map(v => ({ ...v, name: `${a.name()}: ${v.name}` }));
+    const owned = (a, list) => list.map(v => ({ ...v, name: `${short(a.name())}: ${v.name}`, was: RPNames.en(a.name()) ? a.name() : '' }));
     const ids = () => $dataSystem.variables.map((n, i) => i).slice(1);
 
     // ---- what just moved ----
@@ -91,6 +93,8 @@
       const out = [], taken = new Set(), party = $gameParty.allMembers();
       const push = (name, actor) => { const list = named(name); if (!actor && !list.length) return; tokens(name).forEach(t => taken.add(t.toLowerCase())); out.push({ name, actor, ids: list }); };
       party.forEach(a => push(a.name(), a));
+      // Many games name values after a role rather than the character's own name.
+      for (const [name, word] of ROLES) { const list = ids().filter(id => isNumber(id) && word.test($dataSystem.variables[id] || '')).filter(id => !out.some(o => o.ids.includes(id))); if (list.length) out.push({ name, ids: list }); }
       const others = [];
       for (const n of [...$dataActors.filter(Boolean).map(a => a.name || ''), ...counted ? speakers : []]) for (const t of tokens(n)) if (!taken.has(t.toLowerCase())) { taken.add(t.toLowerCase()); const list = named(t); if (list.length) others.push({ name: t, ids: list }); }
       return [...out, ...others.sort((a, b) => b.ids.length - a.ids.length)];
@@ -103,7 +107,7 @@
       const p = t => u.el('p', { textContent: t }), h = t => u.el('h3', { textContent: t });
       const history = v => { const e = owner === $gameVariables && log.get(v.key); return e && e.from !== e.to ? `${e.from} \u2192 ${e.to}, ${ago(e.at)}` : ''; };
       const row = (v, note, share) => {
-        const r = u.row(v.name, note === undefined ? history(v) || (v.id ? usage(v.id) : '') : note, u.number(v.get, v.set, v.step || 1, v.name));
+        const r = u.row(v.name, [v.was, note === undefined ? history(v) || (v.id ? usage(v.id) : '') : note].filter(Boolean).join(' \u00b7 '), u.number(v.get, v.set, v.step || 1, v.name));
         if (share) { const b = u.el('i'); b.style.cssText = `display:block;height:4px;border-radius:2px;margin-top:6px;background:linear-gradient(90deg,var(--cur) ${Math.max(3, share * 100)}%,#ffffff2b 0)`; r.firstChild.append(b); }
         return r;
       };
@@ -123,7 +127,7 @@
         if (counted) return;
         if (step) RPMaps.unwatch(step);
         const mine = step = () => { if (waiting) waiting.textContent = RPMaps.progress; };
-        RPMaps.watch(mine); RPMaps.read().then(() => { counted = true; refresh(); }, () => {}).then(() => RPMaps.unwatch(mine));
+        RPMaps.watch(mine); RPMaps.read().then(() => { counted = true; RPNames.prepare([[...speakers].flatMap(n => [n, ...tokens(n)])]).then(on => { if (on) refresh(); }, () => {}); refresh(); }, () => {}).then(() => RPMaps.unwatch(mine));
       };
 
       const views = {
@@ -145,10 +149,10 @@
           const list = people(), one = list.find(x => x.name === who) || list[0], pick = u.el('div');
           if (!one) return [counted ? p('There\u2019s nobody in your party, and no value has a character\u2019s name in it.') : wait()];
           pick.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px';
-          pick.append(...list.slice(0, 40).map(x => { const b = u.button(x.name, () => { who = x.name; draw(); }); b.setAttribute('aria-pressed', String(x === one)); if (x === one) b.style.background = 'var(--cur)'; return b; }));
-          return [list.length > 1 ? pick : null, h(one.name), counted ? null : wait(),
+          pick.append(...list.slice(0, 40).map(x => { const b = u.button(short(x.name), () => { who = x.name; draw(); }); b.setAttribute('aria-pressed', String(x === one)); if (x === one) b.style.background = 'var(--cur)'; return b; }));
+          return [list.length > 1 ? pick : null, h(RPNames.en(one.name) ? `${short(one.name)} (${one.name})` : one.name), counted ? null : wait(),
             ...one.ids.slice().sort((a, b) => weight(b) - weight(a)).map(id => row(variable(id))),
-            one.ids.length || !counted ? null : p(`No value has ${one.name} in its name.`),
+            one.ids.length || !counted ? null : p(`No value has ${short(one.name)} in its name.`),
             ...one.actor ? stats(one.actor).map(s => row(s, history(s))) : []];
         }
       };
@@ -157,13 +161,13 @@
         const seen = id => { const e = owner === $gameVariables && log.get('v' + id); return e ? e.at : 0; }, best = (a, b) => seen(b) - seen(a) || weight(b) - weight(a) || a - b;
         const everyone = [gold, ...$gameParty.allMembers().flatMap(a => owned(a, [...stats(a), ...pools(a)]))];
         if (Number.isFinite(number)) {
-          const items = number > 0 ? $gameParty.allItems().filter(i => $gameParty.numItems(i) === number).map(i => ({ key: 'i' + i.id, name: i.name, item: true, get: () => $gameParty.numItems(i), set: n => $gameParty.gainItem(i, Math.round(n) - $gameParty.numItems(i)) })) : [];
+          const items = number > 0 ? $gameParty.allItems().filter(i => $gameParty.numItems(i) === number).map(i => ({ key: 'i' + i.id, ...label(i.name), item: true, get: () => $gameParty.numItems(i), set: n => $gameParty.gainItem(i, Math.round(n) - $gameParty.numItems(i)) })) : [];
           const same = [...everyone.filter(v => v.get() === number), ...ids().filter(id => isNumber(id) && (data()[id] || 0) === number && (number || $dataSystem.variables[id])).sort(best).map(variable), ...items];
           out.push(h(`At ${number} right now`));
           if (same.length > 8) out.push(p('To narrow it down, change the number in the game, then search for the new one.'));
           out.push(same.length ? long(same, v => row(v, v.item ? 'How many you have' : undefined)) : p('No value is at this number. The game may work it out from other values.'));
         }
-        const hits = [...everyone.filter(v => v.name.toLowerCase().includes(low)), ...ids().filter(id => isNumber(id) && ($dataSystem.variables[id] || 'Variable ' + id).toLowerCase().includes(low)).sort(best).map(variable)];
+        const hits = [...everyone.filter(v => (v.name + ' ' + (v.was || '')).toLowerCase().includes(low)), ...ids().filter(id => isNumber(id) && (($dataSystem.variables[id] || 'Variable ' + id) + ' ' + RPNames.en($dataSystem.variables[id])).toLowerCase().includes(low)).sort(best).map(variable)];
         if (Number.isFinite(number)) { if (hits.length) out.push(h(`With ${q} in the name`), long(hits, v => row(v))); }
         else out.push(hits.length ? long(hits, v => row(v)) : p('Nothing matches.'));
         return out;

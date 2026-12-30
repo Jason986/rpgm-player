@@ -231,7 +231,11 @@
     closing(); setTimeout(() => location.replace(home), 350);
   };
   const need = u => [u.el('p', { textContent: 'Start a new game or load a save first, then open this again.' })];
-  const named = (list, fallback) => (list || []).map((n, id) => ({ id, name: typeof n === 'string' ? n : n && n.name || '' })).filter(i => i.id && (i.name || fallback)).map(i => ({ id: i.id, name: i.name || fallback + ' ' + i.id }));
+  // Names in another writing system are shown in English, with the original kept in the note below.
+  const named = (list, fallback) => (list || []).map((n, id) => ({ id, name: typeof n === 'string' ? n : n && n.name || '' })).filter(i => i.id && (i.name || fallback)).map(i => { const en = RPNames.en(i.name); return { id: i.id, name: en || i.name || fallback + ' ' + i.id, was: en ? i.name : '' }; });
+  const who = n => { const en = RPNames.en(n); return en ? `${en} (${n})` : n; };
+  const note = (it, t) => [it.was, t].filter(Boolean).join(' \u00b7 ') || null;
+  const learnNames = () => RPNames.prepare([$dataSystem.variables, $dataSystem.switches, ...[$dataItems, $dataWeapons, $dataArmors, $dataActors, $dataMapInfos].map(l => (l || []).map(o => o && o.name))]).then(on => { if (on) pad.refresh(); }, () => {});
   const say = m => pad.toast(m, [], 1800);
 
   const inGame = () => has() && $gameMap.mapId() > 0;
@@ -263,7 +267,7 @@
     { name: 'Items', build: () => {
       if (!has()) return need(u);
       const kinds = [['Items', $dataItems], ['Weapons', $dataWeapons], ['Armor', $dataArmors]], out = u.el('div');
-      const show = i => out.replaceChildren(u.search(named(kinds[i][1]), 'Search ' + kinds[i][0].toLowerCase(), it => { const o = kinds[i][1][it.id]; return u.row(it.name, null, u.number(() => $gameParty.numItems(o), v => $gameParty.gainItem(o, Math.round(v) - $gameParty.numItems(o)), 1, it.name)); }));
+      const show = i => out.replaceChildren(u.search(named(kinds[i][1]), 'Search ' + kinds[i][0].toLowerCase(), it => { const o = kinds[i][1][it.id]; return u.row(it.name, note(it), u.number(() => $gameParty.numItems(o), v => $gameParty.gainItem(o, Math.round(v) - $gameParty.numItems(o)), 1, it.name)); }));
       show(0);
       return [u.actions(...kinds.map((k, i) => u.button(k[0], () => show(i)))), out];
     } },
@@ -271,28 +275,28 @@
       if (!has()) return need(u);
       const names = ['Max HP', 'Max MP', 'Attack', 'Defense', 'M.Attack', 'M.Defense', 'Agility', 'Luck'];
       return [...$gameParty.allMembers().flatMap(a => [
-        u.el('h3', { textContent: a.name() }),
+        u.el('h3', { textContent: who(a.name()) }),
         u.row('Level', null, u.number(() => a.level, v => a.changeLevel(Math.max(1, Math.min(a.maxLevel(), Math.round(v))), false), 1, 'level')),
         u.row('HP', null, u.number(() => a.hp, v => a.setHp(Math.round(v)), 100, 'HP')), u.row('MP', null, u.number(() => a.mp, v => a.setMp(Math.round(v)), 50, 'MP')),
         ...names.map((n, i) => u.row(n, null, u.number(() => a.param(i), v => a.addParam(i, Math.round(v) - a.param(i)), i < 2 ? 100 : 10, n))),
         u.actions(u.button('Remove from party', () => { $gameParty.removeActor(a.actorId()); pad.redraw(); }))
-      ]), u.el('h3', { textContent: 'Add someone' }), u.search(named($dataActors), 'Search characters', it => u.row(it.name, null, u.button('Add', () => { $gameParty.addActor(it.id); pad.redraw(); })))];
+      ]), u.el('h3', { textContent: 'Add someone' }), u.search(named($dataActors), 'Search characters', it => u.row(it.name, note(it), u.button('Add', () => { $gameParty.addActor(it.id); pad.redraw(); })))];
     } },
-    { name: 'Switches', build: () => !has() ? need(u) : [u.el('p', { textContent: 'Switches record story progress. Save before you change them.' }), u.search(named($dataSystem.switches, 'Switch'), 'Search switches', it => u.toggle(it.name, '#' + it.id, () => $gameSwitches.value(it.id), v => $gameSwitches.setValue(it.id, v)))] },
+    { name: 'Switches', build: () => !has() ? need(u) : [u.el('p', { textContent: 'Switches record story progress. Save before you change them.' }), u.search(named($dataSystem.switches, 'Switch'), 'Search switches', it => u.toggle(it.name, note(it, '#' + it.id), () => $gameSwitches.value(it.id), v => $gameSwitches.setValue(it.id, v)))] },
     { name: 'Variables', build: () => !has() ? need(u) : [u.search(named($dataSystem.variables, 'Variable'), 'Search variables', it => {
       const v = $gameVariables.value(it.id);
-      return typeof v === 'number' ? u.row(it.name, '#' + it.id, u.number(() => $gameVariables.value(it.id), n => $gameVariables.setValue(it.id, n), 1, it.name)) : u.row(it.name, '#' + it.id + ', not a number: ' + String(JSON.stringify(v)).slice(0, 80));
+      return typeof v === 'number' ? u.row(it.name, note(it, '#' + it.id), u.number(() => $gameVariables.value(it.id), n => $gameVariables.setValue(it.id, n), 1, it.name)) : u.row(it.name, note(it, '#' + it.id) + ', not a number: ' + String(JSON.stringify(v)).slice(0, 80));
     })] },
     { name: 'Travel', build: () => {
       if (!has()) return need(u);
       let x = $gamePlayer.x, y = $gamePlayer.y;
       return [u.el('p', { textContent: `You are at ${x}, ${y} on map ${$gameMap.mapId()}.` }),
         u.row('X', null, u.number(() => x, v => x = Math.max(0, Math.round(v)), 1, 'X')), u.row('Y', null, u.number(() => y, v => y = Math.max(0, Math.round(v)), 1, 'Y')),
-        u.search(named($dataMapInfos), 'Search maps', it => u.row(it.name, '#' + it.id, u.button('Go', () => { if (!onMap()) return say('Go back to the map first'); pad.toggle(false); $gamePlayer.reserveTransfer(it.id, x, y, $gamePlayer.direction(), 0); })))];
+        u.search(named($dataMapInfos), 'Search maps', it => u.row(it.name, note(it, '#' + it.id), u.button('Go', () => { if (!onMap()) return say('Go back to the map first'); pad.toggle(false); $gamePlayer.reserveTransfer(it.id, x, y, $gamePlayer.direction(), 0); })))];
     } }
   ];
 
-  const pad = RPOverlay.create({ home, tabs, frames: () => looks, onExit: leave, savedAt: () => savedAt, onGesture: wakeAudio, onPanel: on => { paused = on; } });
+  const pad = RPOverlay.create({ home, tabs, frames: () => looks, onExit: leave, savedAt: () => savedAt, onGesture: wakeAudio, onPanel: on => { paused = on; if (on && window.$dataSystem && window.$dataMapInfos) learnNames(); } });
   window.RPPad = pad;
 
   // ---- Errors a player can act on ----

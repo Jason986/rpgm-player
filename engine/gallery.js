@@ -5,11 +5,12 @@
 // told "unlocked" while it asks on behalf of the gallery.
 (function () {
   'use strict';
-  const NAME = /galler|galer[ií]a|галере|recollect|reminisc|воспоминан|replay|\balbum\b|memories|memory (room|hall)|scenes? (room|select|viewer|archive|theat)|\bcg[ _-]?(room|mode|view|list)|回想|ギャラリー|鑑賞|[思想]い出|画廊|畫廊|相册|相冊|鉴赏|鑒賞|갤러리|회상/i;
-  const SWITCH = /galler|galer[ií]a|recollect|reminisc|\bcg[ _-]?\d|\bcg\b|回想|ギャラリー|鑑賞|鉴赏|갤러리|회상/i;
-  const PLUGIN = /galler|recollect|reminisc|replay|album|\bCG|CG(gallery|view|list|mode)|回想|ギャラリー|鑑賞|回忆|鉴赏/i;
+  const NAME = /galler|galer[ií]a|галере|recollect|reminisc|воспоминан|replay|\balbum\b|memories|memory (room|hall)|scenes? (room|select|viewer|archive|theat)|\bcg[ _-]?(room|mode|view|list)|回想|([回追記记][憶忆顧顾]|メモリー|추억|기억).{0,3}(室|[館馆]|[廳厅]|堂|殿|房|[間间]|廊|屋|塔|ルーム|ホール|방|실|홀|관)|(事件|[劇剧]情|[場场]景|[動动][畫画])(回放|重播|回[顧顾])|ギャラリー|鑑賞|[思想]い出|画廊|畫廊|相册|相冊|鉴赏|鑒賞|갤러리|회상/i;
+  const MAYBE = /[回追記记][憶忆]|メモリー|추억|기억/;   // also used for flashbacks in the story, so these need more to go on
+  const SWITCH = /galler|galer[ií]a|recollect|reminisc|\bcg[ _-]?\d|\bcg\b|回想|回[憶忆].{0,4}(解[鎖锁]|[開开]|\d)|ギャラリー|鑑賞|鉴赏|鑒賞|갤러리|회상/i;
+  const PLUGIN = /galler|recollect|reminisc|replay|album|\bCG|CG(gallery|view|list|mode)|回想|ギャラリー|鑑賞|回[憶忆]|鉴赏|鑒賞/i;
   const SCENE = /galler|recollect|reminisc|replay|album|CG/;
-  const LOCKED = /\b(locked|not unlocked|haven't (seen|unlocked))\b|未解[放锁鎖禁]|未開放|未閲覧|잠겨/i, OPENED = /\b(unlocked|watch|replay|review|view (this|the) scene)\b|再生|閲覧|回想|观看|觀看/i;
+  const LOCKED = /\b(locked|not unlocked|haven't (seen|unlocked))\b|未解[放锁鎖禁]|未[開开]|未閲覧|未[體体][驗验]|(尚未|[還还][沒没]有?)(解|[開开]|[觀观]|看|[體体]|[獲获])|まだ(見|解|開|閲)|잠겨|아직.{0,6}(해금|열리|보지)/i, OPENED = /\b(unlocked|watch|replay|review|view (this|the) scene)\b|再生|閲覧|回想|观看|觀看|已解[鎖锁]|[觀观]賞|[觀观]赏|回[顧顾憶忆]|播放|重[溫温]|감상|재생/i;
   const SAYS = new Set([101, 102, 117, 231, 261, 355, 356, 357]);   // text, choices, common event, picture, movie, script, plugin
   const cmds = p => p && p.list || [];
   const textOf = p => cmds(p).filter(c => c.code === 401 || c.code === 102).map(c => String(c.parameters[0])).join(' ');
@@ -25,11 +26,16 @@
   const checks = ev => ev.pages.some(p => pressed(p) && cmds(p).some(c => c.code === 111 && c.parameters[0] <= 2)
     && cmds(p).some(c => c.code === 411) && LOCKED.test(textOf(p)));
 
+  // The same choice between two outcomes, whatever its words say. Only used where a room is known to
+  // be a gallery and nothing in it is worded as locked, such as one that just shows silhouettes.
+  const either = ev => ev.pages.some(p => pressed(p) && cmds(p).some(c => c.code === 111 && (c.parameters[0] <= 2 || c.parameters[0] === 12 && /\$game(Self)?(Switches|Variables)/.test(c.parameters[1]))) && cmds(p).some(c => c.code === 411));
+  const asks = events => events.some(ev => openPage(ev) || checks(ev)) ? checks : either;
+
   // What has to look unlocked in a room, leaving alone whatever the room itself switches on and off
   // to run its scenes.
   function planRoom(id, map) {
-    const plan = { id, open: {}, sw: new Set(), self: new Set(), vars: new Map() }, ownSw = new Set(), ownVar = new Set(), ownSelf = new Set(), seen = new Set(), exact = {};
-    const events = (map.events || []).filter(Boolean);
+    const plan = { id, scenes: 0, open: {}, sw: new Set(), self: new Set(), vars: new Map() }, ownSw = new Set(), ownVar = new Set(), ownSelf = new Set(), seen = new Set(), exact = {};
+    const events = (map.events || []).filter(Boolean), asked = asks(events);
     const range = (set, c) => { for (let i = c.parameters[0]; i <= c.parameters[1]; i++) set.add(i); };
     const uses = (list, ev, called) => {
       for (const c of list) {
@@ -51,7 +57,8 @@
     for (const ev of events) {
       const want = openPage(ev);
       if (want) plan.open[ev.id] = want;
-      if (!want && !checks(ev)) continue;
+      if (!want && !asked(ev)) continue;
+      plan.scenes++;
       ev.pages.forEach((p, at) => {
         const c = p.conditions;
         if (at && at <= want && c.switch1Valid) plan.sw.add(c.switch1Id);
@@ -61,6 +68,7 @@
           if (a[0] === 1 && a[2] === 0) { if (a[4] === 1) least(a[1], a[3]); if (a[4] === 3) least(a[1], a[3] + 1); if (a[4] === 0) (exact[a[1]] = exact[a[1]] || new Set()).add(a[3]); }
           if (a[0] === 2 && !ownSelf.has(ev.id + a[1])) plan.self.add([id, ev.id, a[1]].join());
           if (a[0] === 12) for (const m of String(a[1]).matchAll(/\$gameSwitches\.value\((\d+)\)/g)) plan.sw.add(+m[1]);
+          if (a[0] === 12) for (const m of String(a[1]).matchAll(/\$gameVariables\.value\((\d+)\)\s*(>=?|===?)\s*(\d+)/g)) { if (m[2][0] === '>') least(+m[1], +m[3] + (m[2] === '>' ? 1 : 0)); else (exact[m[1]] = exact[m[1]] || new Set()).add(+m[3]); }
         }
       });
     }
@@ -126,7 +134,7 @@
     // ---- finding them ----
     let out = null;
     RPMaps.add({
-      start() { out = { rooms: [], ways: {}, on: new Set(), off: new Set(), unread: 0 }; },
+      start() { out = { rooms: [], ways: {}, on: new Set(), off: new Set(), unread: 0, sizes: {} }; },
       list(list) {
         for (const { code, parameters: a } of list) {
           if (code === 201 && a[0] === 0 && !out.ways[a[1]]) out.ways[a[1]] = [a[2], a[3], a[4]];
@@ -135,15 +143,16 @@
       },
       map(info, map) {
         if (!map) { out.unread++; if (NAME.test(info.name)) out.rooms.push({ id: info.id, name: info.name, count: 0 }); return; }
+        const title = info.name + ' ' + map.displayName, sure = NAME.test(title), named = sure || MAYBE.test(title), events = (map.events || []).filter(Boolean), asked = named ? asks(events) : checks;
         let count = 0, marked = 0, spot = null;
-        for (const ev of (map.events || []).filter(Boolean)) {
-          const want = openPage(ev), branch = checks(ev);
+        for (const ev of events) {
+          const want = openPage(ev), branch = asked(ev);
           if (!want && !branch) continue;
           count++; spot = spot || [ev.x, Math.min(ev.y + 1, map.height - 1), 8];
           if (branch || LOCKED.test(ev.pages.slice(0, want).map(textOf).join(' ')) && OPENED.test(textOf(ev.pages[want]))) marked++;
         }
         const name = map.displayName || info.name;
-        if (count > 1 && NAME.test(info.name + ' ' + map.displayName) || marked > 2) out.rooms.push({ id: info.id, name, count: marked > 2 ? marked : count, spot });
+        if (count > (sure ? 1 : 5) && named || marked > 2) out.rooms.push({ id: info.id, name, count: marked > 2 ? marked : count, spot });
       }
     });
     const find = () => RPMaps.read().then(() => { out.rooms.sort((a, b) => b.count - a.count); found = out; });
@@ -157,13 +166,25 @@
       if (onMap() && $gameMap.mapId() === r.id) { enter(r.id); $gameMap.requestRefresh(); }
     }
     const free = () => { if (!onMap()) { say('Start or load a game, then go from the map'); return false; } if ($gameMap.isEventRunning() || $gamePlayer.isTransferring()) { say('Finish what\u2019s happening first'); return false; } return true; };
+    // A game can show a translated name for a room whose files say something else, and some rooms have
+    // no telling name at all, so the room the player is standing in can be added by hand.
+    const mine = r => ({ id: r, name: shown(r), count: found.sizes[r] || 0 });
+    const shown = id => { const n = inside(id) && $gameMap.displayName && $gameMap.displayName() || infoName(id); return RPNames.en(n) || n || 'this room'; };
+    const inside = id => playing() && $gameMap.mapId() === id;
+    function listed() {
+      const rooms = found.rooms.slice(), add = id => { if (!rooms.some(r => r.id === id)) rooms.push(mine(id)); };
+      for (const id in on.rooms) if (isOn(id)) add(+id);
+      if (playing() && window.$dataMap && $dataMap.events && $gameMap.displayName && NAME.test($gameMap.displayName()) && planRoom($gameMap.mapId(), $dataMap).scenes > 1) add($gameMap.mapId());
+      return rooms;
+    }
     function rows(u, close) {
       const out = [], back = playing() && $gameSystem._rpBack, ids = menuIds();
       if (back && $gameMap.mapId() !== back[0]) out.push(u.row('Go back', 'To where you were before visiting the gallery', u.button('Go back', () => { if (!free()) return; delete $gameSystem._rpBack; close(); $gamePlayer.reserveTransfer(back[0], back[1], back[2], back[3], 0); })));
-      for (const r of found.rooms) {
-        const at = found.ways[r.id] || r.spot, inside = playing() && $gameMap.mapId() === r.id;
-        out.push(u.toggle('Unlock ' + r.name, (r.count ? plural(r.count, 'scene') + '. ' : '') + 'Only this room is affected, so your story stays as it is', () => isOn(r.id), v => setRoom(r, v)));
-        if (at && !inside) out.push(u.row('Visit ' + r.name, 'Save first. Afterwards, a Go back button here returns you to this spot', u.button('Go', () => {
+      const rooms = listed();
+      for (const r of rooms) {
+        const at = found.ways[r.id] || r.spot, name = RPNames.en(r.name) || r.name;
+        out.push(u.toggle('Unlock ' + name, (name !== r.name ? r.name + ' \u00b7 ' : '') + (r.count ? plural(r.count, 'scene') + '. ' : '') + 'Only this room is affected, so your story stays as it is', () => isOn(r.id), v => setRoom(r, v)));
+        if (at && !inside(r.id)) out.push(u.row('Visit ' + name, 'Save first. Afterwards, a Go back button here returns you to this spot', u.button('Go', () => {
           if (!free()) return;
           if (!$gameSystem._rpBack) $gameSystem._rpBack = [$gameMap.mapId(), $gamePlayer.x, $gamePlayer.y, $gamePlayer.direction()];
           close(); $gamePlayer.reserveTransfer(r.id, at[0], at[1], at[2] || 2, 0);
@@ -173,7 +194,14 @@
       const left = ($dataSystem.switches || []).map((n, i) => i).filter(i => i && SWITCH.test($dataSystem.switches[i] || '') && found.on.has(i) && !found.off.has(i) && !ids.has(i));
       if (left.length) out.push(u.el('h3', { textContent: 'Gallery switches' }), !playing() ? u.el('p', { textContent: `This game has ${plural(left.length, 'switch').replace('switchs', 'switches')} named like gallery unlocks. Start or load a game to turn them on.` })
         : u.row(`${left.filter(i => $gameSwitches._data[i]).length} of ${left.length} on`, 'For galleries the options above don\u2019t open. These are part of your save, so save in a spare slot first', u.button('Turn all on', () => { left.forEach(i => $gameSwitches.setValue(i, true)); say(`${left.length} switches turned on`); if (repaint) repaint(); })));
-      if (!out.length) out.push(u.el('p', { textContent: 'No gallery found in this game.' + (found.unread ? ' Some of its maps couldn\u2019t be read.' : '') }), u.el('p', { textContent: 'If you know it has one, look for its name under Switches or Travel.' }));
+      const at = playing() && onMap() ? $gameMap.mapId() : 0, none = !rooms.length && !ids.size;
+      const byHand = at && !rooms.some(r => r.id === at) && u.row(none ? 'In the gallery room right now?' : 'In another gallery room right now?', 'Unlocks the scenes in the room you\u2019re standing in', u.button('Unlock this room', () => {
+        const n = window.$dataMap && $dataMap.events ? planRoom(at, $dataMap).scenes : 0;
+        if (!n) return say('No locked scenes found in this room');
+        found.sizes[at] = n; setRoom({ id: at }, true); say(plural(n, 'scene') + ' unlocked in this room'); if (repaint) repaint();
+      }));
+      if (!out.length) out.push(u.el('p', { textContent: 'No gallery found in this game.' + (found.unread ? ' Some of its maps couldn\u2019t be read.' : '') }), u.el('p', { textContent: 'If you know it has one, ' + (byHand ? 'walk into it and open this again.' : 'go into that room in the game, then open this again.') }));
+      if (byHand) out.push(byHand);
       return out;
     }
     const build = (u, close) => {

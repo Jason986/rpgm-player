@@ -116,7 +116,7 @@
     search(items, placeholder, build) {
       const list = el('div'), q = el('input', { className: 'field', type: 'search', placeholder, 'aria-label': placeholder, autocomplete: 'off' });
       const draw = () => {
-        const t = q.value.trim().toLowerCase(), hits = items.filter(i => !t || (i.id + ' ' + i.name).toLowerCase().includes(t));
+        const t = q.value.trim().toLowerCase(), hits = items.filter(i => !t || (i.id + ' ' + i.name + ' ' + (i.was || '')).toLowerCase().includes(t));
         list.replaceChildren(...hits.slice(0, 60).map(build), hits.length > 60 ? el('p', { textContent: `${hits.length - 60} more. Type to narrow it down.` }) : '', hits.length ? '' : el('p', { textContent: 'Nothing matches.' }));
       };
       q.addEventListener('input', draw); draw();
@@ -238,7 +238,9 @@
 
     let note = null;
     return {
-      host, toggle, redraw: draw, get open() { return !sheet.hidden; },
+      host, toggle, redraw: draw,
+      // The same page again where it was, but not under someone who is typing.
+      refresh() { if (sheet.hidden || root.activeElement && root.activeElement.tagName === 'INPUT') return; const at = body.scrollTop; draw(); body.scrollTop = at; }, get open() { return !sheet.hidden; },
       toast(message, buttons = [], ms = 0) {
         if (note) note.remove();
         note = el('div', { className: 'toast', role: 'status' }, message, buttons.length ? el('div', {}, ...buttons.map(([t, f]) => ui.button(t, () => { note && note.remove(); note = null; f && f(); }))) : null);

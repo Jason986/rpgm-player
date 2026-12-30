@@ -25,3 +25,12 @@ Fonts
 DotGothic16                             OFL-1.1      dotgothic16.txt
 WenQuanYi Micro Hei                     Apache-2.0 or GPL-3.0 with font exception   wqy-microhei-Apache-2.0.txt
   engine/mkxp/wqymicrohei.ttf, copied from the mkxp-z source
+
+Word lists (vendor/names, used to show Chinese, Japanese and Korean names in English)
+zh.txt, ja.txt, ko.txt                  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+  Shortened and merged for this app from:
+  CC-CEDICT, https://cc-cedict.org (through the cedict-json package)
+  JMdict, the property of the Electronic Dictionary Research and Development Group, used in conformance
+    with the Group's licence, https://www.edrdg.org/edrdg/licence.html
+  English Wiktionary contributors, https://en.wiktionary.org (through https://kaikki.org)
+  The @langle dictionary packages, which combine the above with some machine-written meanings

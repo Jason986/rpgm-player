@@ -29,8 +29,9 @@ Tap Add game and pick a `.zip`, `.7z` or `.rar`, or an unpacked folder. The type
 ## Cheats and editing
 
 - In a game, tap Cheats. In XP, VX and VX Ace choose Open cheat menu, or press L and R together.
-- Gallery (in Cheats) finds the game's gallery and unlocks it. A gallery room only looks unlocked while you are in it, so the story is not changed. Galleries built in an unusual way may not be found. RPG Maker 2000/2003 games do not have this.
+- Gallery (in Cheats) finds the game's gallery and unlocks it. A gallery room only looks unlocked while you are in it, so the story is not changed. If a room isn't found (MV and MZ), stand in it and use Unlock this room. Galleries built in an unusual way may still not open. RPG Maker 2000/2003 games do not have this.
 - Find values (in Cheats, MV and MZ) lists the numbers that just changed, the ones the game checks most, and the ones named after a character. It also searches by the number on screen. Values kept inside a game's own custom code may not show up.
+- Chinese, Japanese and Korean names in the cheats menu (MV and MZ) are shown in English with the original underneath. This is a word-for-word gist made on your device, so nothing is sent anywhere. The word list (about 1 MB) is downloaded once, the first time a game needs it.
 - Library asks before it leaves a game, because anything not saved is lost.
 - In the library, Options has Saves (edit, back up, add) and Edit game data (items, enemies, characters, maps). Edits can be undone; the original files are kept.
 
