@@ -108,10 +108,10 @@
 
     function install() {
       wrap(proto('Game_Map'), 'setup', f => function (id) { enter(id); return f.apply(this, arguments); });
-      wrap(proto('Scene_Map'), 'onMapLoaded', f => function () { if (!$gamePlayer.isTransferring()) { enter($gameMap.mapId()); if (here) $gameMap.requestRefresh(); } return f.apply(this, arguments); });
+      wrap(proto('Scene_Map'), 'onMapLoaded', f => function () { if (!$gamePlayer.isTransferring()) { enter($gameMap.mapId()); $gameMap.requestRefresh(); } return f.apply(this, arguments); });
       wrap(proto('Game_Event'), 'findProperPageIndex', f => function () {
         const i = f.apply(this, arguments), r = room(), want = r && this._mapId === r.id ? r.open[this._eventId] : 0;
-        return want > i ? want : i;
+        return want && want > i ? want : i;   // -1 means the event isn't there yet, so leave that alone
       });
       wrap(proto('Game_Switches'), 'value', f => function (id) { const v = f.call(this, id); if (v) return v; const r = room(); return r && r.sw.has(id) || inMenu() && menu.has(id) ? true : v; });
       wrap(proto('Game_SelfSwitches'), 'value', f => function (key) { const v = f.call(this, key); if (v) return v; const r = room(); return r && r.self.has(String(key)) ? true : v; });
